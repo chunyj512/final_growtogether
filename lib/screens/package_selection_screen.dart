@@ -1,0 +1,353 @@
+import 'package:flutter/material.dart';
+import '../data/package_data.dart';
+import '../theme/palette.dart';
+import '../theme/fonts.dart';
+import 'package_detail_modal.dart';
+
+class PackageSelectionScreen extends StatefulWidget {
+  const PackageSelectionScreen({super.key});
+
+  @override
+  State<PackageSelectionScreen> createState() => _PackageSelectionScreenState();
+}
+
+class _PackageSelectionScreenState extends State<PackageSelectionScreen> {
+  final Set<String> _selectedPackages = {};
+  String? _appliedPackage;
+
+  final Map<String, List<String>> _packageCategories = {
+    '양육 철학 패키지': ['몬테소리 팩', '애착 육아 팩', '자율 존중 팩'],
+    '생활 & 상황 맞춤 패키지': ['맞벌이 부모 팩', '워킹맘&대디 팩', '조부모 돌봄 팩'],
+    '문제 해결 & 특수 상황 팩': ['편식 해결 팩', '분리 불안 팩', '발달 지연 케어 팩'],
+  };
+
+  void _showPackageDetail(String packageName) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => PackageDetailModal(
+        packageName: packageName,
+        onApply: () {
+          setState(() {
+            _selectedPackages.add(packageName);
+            _appliedPackage = packageName;
+          });
+          Navigator.pop(context);
+        },
+      ),
+    );
+  }
+
+  void _togglePackageSelection(String packageName) {
+    setState(() {
+      if (_selectedPackages.contains(packageName)) {
+        _selectedPackages.remove(packageName);
+        if (_appliedPackage == packageName) {
+          _appliedPackage = null;
+        }
+      } else {
+        _selectedPackages.add(packageName);
+      }
+    });
+  }
+
+  void _applyPackages() {
+    if (_selectedPackages.isEmpty) return;
+
+    // 첫 번째 선택된 패키지를 적용
+    _appliedPackage = _selectedPackages.first;
+    
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          '패키지 적용 완료',
+          style: TextStyle(fontFamily: AppFonts.primaryFont),
+        ),
+        content: Text(
+          '${_appliedPackage} 패키지가 적용되었습니다.',
+          style: TextStyle(fontFamily: AppFonts.primaryFont),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              Navigator.pop(context);
+            },
+            child: Text(
+              '확인',
+              style: TextStyle(
+                fontFamily: AppFonts.primaryFont,
+                color: Palette.mainRed,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Palette.background,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios, color: Palette.black),
+          onPressed: () => Navigator.pop(context),
+        ),
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+            child: Text(
+              '상황에 맞는 육아 패키지를 선택하세요!',
+              style: TextStyle(
+                fontFamily: AppFonts.primaryFont,
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: Palette.mainRed,
+              ),
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.only(bottom: 100),
+              itemCount: _packageCategories.length,
+              itemBuilder: (context, index) {
+                final category = _packageCategories.keys.elementAt(index);
+                final packages = _packageCategories[category]!;
+                
+                return _buildCategorySection(category, packages);
+              },
+            ),
+          ),
+        ],
+      ),
+      bottomNavigationBar: Container(
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.1),
+              blurRadius: 10,
+              offset: const Offset(0, -2),
+            ),
+          ],
+        ),
+        child: SafeArea(
+          child: SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: _selectedPackages.isNotEmpty ? _applyPackages : null,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Palette.mainRed,
+                disabledBackgroundColor: Palette.greyBorder,
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: Text(
+                '나만의 맞춤 패키지 적용하기',
+                style: TextStyle(
+                  fontFamily: AppFonts.primaryFont,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCategorySection(String category, List<String> packages) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+          child: Text(
+            category,
+            style: TextStyle(
+              fontFamily: AppFonts.primaryFont,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: Palette.black,
+            ),
+          ),
+        ),
+        SizedBox(
+          height: 200,
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            itemCount: packages.length,
+            itemBuilder: (context, index) {
+              final packageName = packages[index];
+              return _buildPackageCard(packageName);
+            },
+          ),
+        ),
+        const SizedBox(height: 8),
+      ],
+    );
+  }
+
+  Widget _buildPackageCard(String packageName) {
+    final packageData = PackageData.getPackageDetails()[packageName];
+    if (packageData == null) return const SizedBox.shrink();
+
+    final isSelected = _selectedPackages.contains(packageName);
+    final isApplied = _appliedPackage == packageName;
+
+    return Container(
+      width: 280,
+      margin: const EdgeInsets.only(right: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isSelected ? const Color(0xFFFFF0F0) : Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isSelected ? Palette.mainRed : Palette.greyBorder,
+          width: isSelected ? 2 : 1,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  packageName,
+                  style: TextStyle(
+                    fontFamily: AppFonts.primaryFont,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: isSelected ? Palette.mainRed : Palette.black,
+                  ),
+                ),
+              ),
+              if (isSelected)
+                Container(
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: Palette.mainRed,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.check,
+                    color: Colors.white,
+                    size: 16,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            packageData['shortDescription'] as String? ?? 
+            (packageData['description'] as String? ?? '').split('\n').first,
+            style: TextStyle(
+              fontFamily: AppFonts.primaryFont,
+              fontSize: 12,
+              color: Palette.black,
+              height: 1.4,
+            ),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const Spacer(),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => _showPackageDetail(packageName),
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(
+                      color: isSelected ? Palette.mainRed : Palette.greyBorder,
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  child: Text(
+                    '자세히',
+                    style: TextStyle(
+                      fontFamily: AppFonts.primaryFont,
+                      fontSize: 12,
+                      color: isSelected ? Palette.mainRed : Palette.black,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (isApplied)
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                    decoration: BoxDecoration(
+                      color: Palette.mainRed.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Palette.mainRed),
+                    ),
+                    child: Text(
+                      '적용중',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: AppFonts.primaryFont,
+                        fontSize: 12,
+                        color: Palette.mainRed,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: () => _togglePackageSelection(packageName),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: isSelected
+                          ? Palette.mainRed
+                          : Palette.greyBackground,
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    child: Text(
+                      '선택',
+                      style: TextStyle(
+                        fontFamily: AppFonts.primaryFont,
+                        fontSize: 12,
+                        color: isSelected ? Colors.white : Palette.black,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
