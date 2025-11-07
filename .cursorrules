@@ -1,0 +1,45 @@
+# GrowTogether 프로젝트 규칙
+
+## 프로젝트 개요
+GrowTogether는 맞벌이 초보 부모를 위한 AI 기반 공동육아 자동화 앱입니다.
+- Flutter + Firebase + OpenAI GPT
+- 아이 중심 루틴 자동 추천 및 체크 시스템
+- AI 육아 상담 및 프리미엄 일기 생성
+- 포인트 기반 보상 구조
+
+## 🚫 금지 사항
+
+### Emotion 관련 코드 사용 금지
+- `emotion_model.dart`, `emotion_provider.dart` 사용 금지
+- `auth_service.dart`의 `updateEmotion()`, `updateFatigue()` 메서드 사용 금지
+- `user_repo.dart`의 `todayEmotion()` 메서드 사용 금지
+- 감정 분석, 감정 리포트 관련 기능 구현 금지
+
+## ✅ 핵심 기능
+
+1. **AI 루틴 생성**: `todo_ai_page.dart`, `todo_ai_repo.dart`
+2. **루틴 체크**: `todo_page.dart`, `todo_provider.dart`
+3. **AI 상담**: `counselor_chat_page.dart`, `gpt_service.dart`
+4. **일기 생성**: `diary_generating_screen.dart`, `diary_preview_screen.dart`
+5. **포인트 시스템**: 루틴 완료 시 포인트 적립
+6. **확장팩**: `package_selection_screen.dart`, `package_detail_modal.dart`
+
+## 📁 주요 모델
+- `user.dart`: 사용자 모델
+- `calendar_event.dart`: 캘린더 이벤트
+- `suggestion.dart`: AI 제안 모델
+- Todo/Routine 모델 (Firestore 문서 기반)
+
+## 🔧 기술 스택
+- Frontend: Flutter (Dart 3.9+)
+- Backend: Firebase (Auth, Firestore, Storage)
+- AI: OpenAI GPT API
+- State Management: Provider
+- UI: Material 3 + Custom Theme
+
+## 📝 코딩 규칙
+- Provider 패턴 사용
+- Firestore 구조: `users/{uid}/routines` 또는 `users/{uid}/todos`
+- GPT는 루틴 생성, 상담, 일기 생성 3가지 용도로만 사용
+- 포인트 적립은 루틴 완료 시 자동으로 처리
+
