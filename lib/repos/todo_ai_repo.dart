@@ -11,7 +11,7 @@ class TodoAiRepo {
   /// 입력:
   /// - task: 사용자 입력 텍스트
   /// - mySchedule / partnerSchedule: List<Map> (CalendarEvent.toJson())
-  /// - myFeeling / partnerFeeling: 😀 같은 이모지/텍스트
+  /// - myName / partnerName: 사용자 이름 (담당자 표시용)
   ///
   /// 출력(Map):
   /// - time: "HH:mm"
@@ -20,12 +20,12 @@ class TodoAiRepo {
   Future<Map<String, dynamic>> recommendTodo({
     required String task,
     required List<Map<String, dynamic>> mySchedule,
-    required String myFeeling,
+    required String myName,
     required List<Map<String, dynamic>> partnerSchedule,
-    required String partnerFeeling,
+    required String partnerName,
   }) async {
     // 1) 시스템 프롬프트
-    const systemPrompt = '''
+    final systemPrompt = '''
 너는 육아 일정 비서야.
 규칙:
 1. 아침(06:00~09:00) → 기상, 아침밥, 등원, 출근 준비
@@ -34,7 +34,8 @@ class TodoAiRepo {
 4. 저녁(17:00~21:00) → 저녁식사, 목욕, 가족 시간
 5. 밤(21:00~23:00) → 정리, 내일 준비
 6. 이미 등록된 일정과 겹치면 절대 추천하지 않는다
-7. 추천할 때 누구에게 할당할지도 (me | partner) 기분·피로도·일정을 고려한다
+7. 추천할 때 누구에게 할당할지도 (me | partner) 일정을 고려한다
+8. me는 "$myName", partner는 "$partnerName"을 의미한다
 
 반드시 JSON 형식으로만 답하라:
 {
@@ -44,13 +45,13 @@ class TodoAiRepo {
 }
 ''';
 
-    // 2) 사용자 프롬프트(일정/감정/요청 태스크를 JSON으로 전달)
+    // 2) 사용자 프롬프트(일정/요청 태스크를 JSON으로 전달)
     final userPayload = jsonEncode({
       'task': task,
       'mySchedule': mySchedule,
-      'myFeeling': myFeeling,
+      'myName': myName,
       'partnerSchedule': partnerSchedule,
-      'partnerFeeling': partnerFeeling,
+      'partnerName': partnerName,
     });
 
     // 3) Chat Completions 페이로드

@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../theme/palette.dart';
 import '../theme/fonts.dart';
 import '../utils/page_transitions.dart';
+import '../repos/todo_ai_repo.dart';
+import '../repos/todo_repo.dart';
+import '../repos/event_repo.dart';
+import '../repos/user_repo.dart';
 import 'home_page.dart';
 import 'calendar_screen.dart';
 import 'todo_page.dart';
 import 'settings_screen.dart';
-import 'counselor_selection_page.dart';
 
 class TodoAiPage extends StatefulWidget {
   const TodoAiPage({super.key});
@@ -17,12 +21,78 @@ class TodoAiPage extends StatefulWidget {
 
 class _TodoAiPageState extends State<TodoAiPage> {
   final TextEditingController _controller = TextEditingController();
-  bool _showSuggestion = false;
+  final TodoAiRepo _todoAiRepo = TodoAiRepo();
+  final TodoRepo _todoRepo = TodoRepo();
+  final EventRepo _eventRepo = EventRepo();
+  final UserRepo _userRepo = UserRepo();
 
-  void _onSubmit() {
-    if (_controller.text.trim().isNotEmpty) {
+  bool _showSuggestion = false;
+  bool _isLoading = false;
+  String? _errorMessage;
+  Map<String, dynamic>? _recommendation;
+
+  Future<void> _onSubmit() async {
+    final task = _controller.text.trim();
+    if (task.isEmpty) return;
+
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+      _showSuggestion = false;
+      _recommendation = null;
+    });
+
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        throw Exception('로그인이 필요합니다.');
+      }
+
+      final today = DateTime.now();
+
+      // 1. 내 일정 가져오기
+      final myEvents = await _eventRepo.dayEvents(user.uid, today);
+      final mySchedule = myEvents.map((e) => e.toJson()).toList();
+
+      // 2. 내 이름 가져오기
+      final myUserDoc = await _userRepo.userDoc(user.uid);
+      final myData = myUserDoc.data() as Map<String, dynamic>?;
+      final myName = myData?['name']?.toString() ?? '나';
+
+      // 3. 파트너 정보 가져오기
+      String? partnerUid = myData?['spouseUid']?.toString();
+      List<Map<String, dynamic>> partnerSchedule = [];
+      String partnerName = '파트너';
+
+      if (partnerUid != null && partnerUid.isNotEmpty) {
+        // 파트너 일정 가져오기
+        final partnerEvents = await _eventRepo.dayEvents(partnerUid, today);
+        partnerSchedule = partnerEvents.map((e) => e.toJson()).toList();
+
+        // 파트너 이름 가져오기
+        final partnerUserDoc = await _userRepo.userDoc(partnerUid);
+        final partnerData = partnerUserDoc.data() as Map<String, dynamic>?;
+        partnerName = partnerData?['name']?.toString() ?? '파트너';
+      }
+
+      // 4. AI 추천 받기
+      final recommendation = await _todoAiRepo.recommendTodo(
+        task: task,
+        mySchedule: mySchedule,
+        myName: myName,
+        partnerSchedule: partnerSchedule,
+        partnerName: partnerName,
+      );
+
       setState(() {
+        _recommendation = recommendation;
         _showSuggestion = true;
+        _isLoading = false;
+      });
+    } catch (e) {
+      setState(() {
+        _errorMessage = '추천을 받는 중 오류가 발생했습니다: ${e.toString()}';
+        _isLoading = false;
       });
     }
   }
@@ -175,8 +245,69 @@ class _TodoAiPageState extends State<TodoAiPage> {
 
               const SizedBox(height: 24),
 
-              if (_showSuggestion) ...[
-                // AI 추천 카드
+              // 로딩 상태
+              if (_isLoading) ...[
+                const Center(
+                  child: CircularProgressIndicator(
+                    color: Palette.mainRed,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Center(
+                  child: Text(
+                    'AI가 최적의 시간을 추천하고 있어요...',
+                    style: TextStyle(
+                      fontFamily: AppFonts.primaryFont,
+                      fontSize: 14,
+                      color: Palette.greyText,
+                    ),
+                  ),
+                ),
+              ],
+
+              // 에러 메시지
+              if (_errorMessage != null) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.red[50],
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: Colors.red[200]!),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.error_outline, color: Colors.red),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _errorMessage!,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            color: Colors.red,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton(
+                  onPressed: _onSubmit,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Palette.mainRed,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    minimumSize: const Size.fromHeight(48),
+                  ),
+                  child: const Text('다시 시도'),
+                ),
+              ],
+
+              // AI 추천 결과
+              if (_showSuggestion && _recommendation != null) ...[
                 Text(
                   'AI가 추천해요!',
                   style: TextStyle(
@@ -205,13 +336,13 @@ class _TodoAiPageState extends State<TodoAiPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
-                        children: const [
-                          Icon(Icons.lightbulb_outline, color: Palette.greyText),
-                          SizedBox(width: 8),
+                        children: [
+                          const Icon(Icons.lightbulb_outline, color: Palette.greyText),
+                          const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              '대디의 일정이 최근 많이 비어있어요.\n화요일 오후는 어떠세요?',
-                              style: TextStyle(
+                              _recommendation!['reason']?.toString() ?? '추천 이유',
+                              style: const TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w100,
                                 color: Palette.greyText,
@@ -221,29 +352,27 @@ class _TodoAiPageState extends State<TodoAiPage> {
                         ],
                       ),
                       const SizedBox(height: 12),
-                      Divider(height: 1, color: Palette.greyBorder),
+                      const Divider(height: 1, color: Palette.greyBorder),
                       const SizedBox(height: 12),
                       Row(
-                        children: const [
-                          Icon(Icons.calendar_today, size: 16),
-                          SizedBox(width: 6),
-                          Text('5월 28일 (화) 오후 7시', style: TextStyle(fontSize: 14)),
+                        children: [
+                          const Icon(Icons.calendar_today, size: 16),
+                          const SizedBox(width: 6),
+                          Text(
+                            _formatTime(_recommendation!['time']?.toString() ?? '08:00'),
+                            style: const TextStyle(fontSize: 14),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 8),
                       Row(
-                        children: const [
-                          Icon(Icons.person, size: 16),
-                          SizedBox(width: 6),
-                          Text('대디', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w100)),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: const [
-                          Icon(Icons.sync, size: 16),
-                          SizedBox(width: 6),
-                          Text('반복 없음', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w100)),
+                        children: [
+                          const Icon(Icons.person, size: 16),
+                          const SizedBox(width: 6),
+                          Text(
+                            _getAssignedToName(_recommendation!['assignedTo']?.toString() ?? 'me'),
+                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w100),
+                          ),
                         ],
                       ),
                     ],
@@ -254,7 +383,7 @@ class _TodoAiPageState extends State<TodoAiPage> {
 
                 // 선택 버튼 3개
                 ElevatedButton(
-                  onPressed: () {},
+                  onPressed: () => _handleAccept(),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Palette.mainRed,
                     foregroundColor: Palette.background,
@@ -267,7 +396,7 @@ class _TodoAiPageState extends State<TodoAiPage> {
                 ),
                 const SizedBox(height: 12),
                 ElevatedButton(
-                  onPressed: () {},
+                  onPressed: () => _handleEdit(),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Palette.lightRed,
                     foregroundColor: Palette.mainRed,
@@ -280,7 +409,7 @@ class _TodoAiPageState extends State<TodoAiPage> {
                 ),
                 const SizedBox(height: 12),
                 ElevatedButton(
-                  onPressed: () {},
+                  onPressed: () => _handleManual(),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Palette.greyBackground,
                     foregroundColor: Palette.greyText,
@@ -295,6 +424,143 @@ class _TodoAiPageState extends State<TodoAiPage> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  String _formatTime(String timeStr) {
+    try {
+      final parts = timeStr.split(':');
+      if (parts.length >= 2) {
+        final hour = int.parse(parts[0]);
+        final minute = int.parse(parts[1]);
+        final now = DateTime.now();
+        final dateTime = DateTime(now.year, now.month, now.day, hour, minute);
+        
+        // 날짜 포맷팅
+        final month = dateTime.month;
+        final day = dateTime.day;
+        final weekdays = ['월', '화', '수', '목', '금', '토', '일'];
+        final weekday = weekdays[dateTime.weekday - 1];
+        
+        // 시간 포맷팅
+        String minuteStr = minute.toString().padLeft(2, '0');
+        String period = hour < 12 ? '오전' : '오후';
+        int displayHour = hour > 12 ? hour - 12 : (hour == 0 ? 12 : hour);
+        
+        return '$month월 $day일 ($weekday) $period $displayHour시 $minuteStr분';
+      }
+    } catch (e) {
+      // 파싱 실패 시 원본 반환
+    }
+    return timeStr;
+  }
+
+  String _getAssignedToName(String assignedTo) {
+    if (assignedTo == 'partner') {
+      // 파트너 이름은 나중에 동적으로 가져올 수 있지만, 일단 기본값 사용
+      return '파트너';
+    }
+    return '나';
+  }
+
+  Future<void> _handleAccept() async {
+    if (_recommendation == null) return;
+
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        throw Exception('로그인이 필요합니다.');
+      }
+
+      final task = _controller.text.trim();
+      if (task.isEmpty) {
+        throw Exception('작업 내용이 없습니다.');
+      }
+
+      // 시간 파싱
+      final timeStr = _recommendation!['time']?.toString() ?? '08:00';
+      final parts = timeStr.split(':');
+      final hour = parts.length >= 2 ? int.parse(parts[0]) : 8;
+      final minute = parts.length >= 2 ? int.parse(parts[1]) : 0;
+
+      final now = DateTime.now();
+      final start = DateTime(now.year, now.month, now.day, hour, minute);
+      final end = start.add(const Duration(hours: 1));
+
+      // 담당자 UID 가져오기
+      String assignedToUid = user.uid;
+      if (_recommendation!['assignedTo']?.toString() == 'partner') {
+        final myUserDoc = await _userRepo.userDoc(user.uid);
+        final myData = myUserDoc.data() as Map<String, dynamic>?;
+        final partnerUid = myData?['spouseUid']?.toString();
+        if (partnerUid != null && partnerUid.isNotEmpty) {
+          assignedToUid = partnerUid;
+        }
+      }
+
+      // 저장
+      await _todoRepo.saveTodo(
+        title: task,
+        start: start,
+        end: end,
+        assignedToUid: assignedToUid,
+      );
+
+      // 성공 메시지
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('일정이 저장되었습니다!'),
+            backgroundColor: Colors.green,
+          ),
+        );
+        Navigator.pop(context);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('저장 중 오류가 발생했습니다: ${e.toString()}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  void _handleEdit() {
+    // TODO: 시간/담당자 수정 UI 구현
+    // 현재는 간단한 다이얼로그로 대체
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('수정 기능'),
+        content: const Text('시간과 담당자를 수정하는 기능은 곧 추가될 예정입니다.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('확인'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _handleManual() {
+    // TODO: 직접 입력 화면으로 이동
+    // 현재는 간단한 메시지로 대체
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('직접 입력'),
+        content: const Text('직접 입력 기능은 곧 추가될 예정입니다.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('확인'),
+          ),
+        ],
       ),
     );
   }
