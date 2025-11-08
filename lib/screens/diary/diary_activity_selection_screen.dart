@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:provider/provider.dart';
 import '../../theme/palette.dart';
 import '../../theme/fonts.dart';
 import '../../repos/routine_repo.dart';
+import '../../providers/partner_provider.dart';
 import '../../utils/page_transitions.dart';
 import 'diary_additional_input_screen.dart';
 
@@ -48,12 +50,17 @@ class _DiaryActivitySelectionScreenState extends State<DiaryActivitySelectionScr
 
       final targetDate = widget.selectedDate ?? DateTime.now();
       final dateStr = DateFormat('yyyy-MM-dd').format(targetDate);
+      
+      // 공유 childId 사용 (배우자 연동 시)
+      final partnerProvider = Provider.of<PartnerProvider>(context, listen: false);
+      final childId = partnerProvider.sharedChildId ?? user.uid;
+      
       print('📖 [DiaryActivitySelectionScreen] 일정 로드 시작');
-      print('   uid: ${user.uid}, date: $dateStr (선택된 날짜: ${widget.selectedDate != null ? "있음" : "없음(오늘)"})');
+      print('   childId: $childId, date: $dateStr (선택된 날짜: ${widget.selectedDate != null ? "있음" : "없음(오늘)"})');
 
       // routine_recommendations에서 일정 가져오기
       final routineData = await _routineRepo.getRoutineRecommendation(
-        childId: user.uid,
+        childId: childId,
         date: dateStr,
       );
 

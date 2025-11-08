@@ -95,10 +95,11 @@ class TodoProvider with ChangeNotifier {
     }
   }
 
-  /// 루틴을 일정으로 동기화
+  /// 루틴을 일정으로 동기화 (배우자 둘 다 동기화)
   Future<void> syncRoutinesToEvents({
     required String uid,
     required String date,
+    String? partnerUid,  // 배우자 UID (선택사항)
   }) async {
     if (_routineItems.isEmpty) return;
     
@@ -110,11 +111,22 @@ class TodoProvider with ChangeNotifier {
         'tip': item['content'],
       }).toList();
       
+      // 자신의 events에 동기화
       await _routineRepo.syncRoutinesToEvents(
         uid: uid,
         items: items,
         date: date,
       );
+      
+      // 배우자가 있으면 배우자의 events에도 동기화
+      if (partnerUid != null) {
+        await _routineRepo.syncRoutinesToEvents(
+          uid: partnerUid,
+          items: items,
+          date: date,
+        );
+        print('✅ [TodoProvider] 배우자 일정도 동기화 완료');
+      }
     } catch (e) {
       print('❌ [TodoProvider] 루틴 일정 동기화 실패: $e');
     }

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../services/auth_service.dart';
+import '../../providers/partner_provider.dart';
 import 'connect_complete_screen.dart';
 
 class ConnectPartnerScreen extends StatefulWidget {
@@ -130,9 +132,34 @@ class _ConnectPartnerScreenState extends State<ConnectPartnerScreen> {
       if (!mounted) return;
 
       if (error != null) {
-        _showError(error);
+        // 마이그레이션 경고는 성공으로 처리하되 경고 표시
+        if (error.contains('연동은 완료되었지만')) {
+          // 연결 성공 - PartnerProvider 업데이트
+          final partnerProvider = Provider.of<PartnerProvider>(context, listen: false);
+          await partnerProvider.loadPartnerInfo();
+          
+          // 경고 메시지와 함께 완료 화면으로 이동
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(error),
+                backgroundColor: Colors.orange,
+                duration: const Duration(seconds: 5),
+              ),
+            );
+            Navigator.of(context).pushReplacement(
+              MaterialPageRoute(builder: (_) => const ConnectCompleteScreen()),
+            );
+          }
+        } else {
+          _showError(error);
+        }
       } else {
-        // 연결 성공 - 완료 화면으로 이동
+        // 연결 성공 - PartnerProvider 업데이트
+        final partnerProvider = Provider.of<PartnerProvider>(context, listen: false);
+        await partnerProvider.loadPartnerInfo();
+        
+        // 완료 화면으로 이동
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(builder: (_) => const ConnectCompleteScreen()),
         );

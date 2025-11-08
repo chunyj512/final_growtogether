@@ -15,6 +15,7 @@ import '../../widgets/todo_completion_popup.dart';
 import '../../widgets/points_earned_animation.dart';
 import 'activity_detail_modal.dart';
 import '../../providers/todo_provider.dart';
+import '../../providers/partner_provider.dart';
 import '../../repos/todo_ai_repo.dart';
 import '../../repos/routine_repo.dart';
 import 'task_detail_page.dart';
@@ -41,7 +42,10 @@ class _TodoPageState extends State<TodoPage> {
   @override
   void initState() {
     super.initState();
-    _initializeUser();
+    // PartnerProvider 초기화 후 사용자 정보 초기화
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _initializeUser();
+    });
   }
 
   /// 사용자 정보 초기화 및 루틴 로드
@@ -59,8 +63,10 @@ class _TodoPageState extends State<TodoPage> {
       return;
     }
     
+    // 공유 childId 사용 (배우자 연동 시)
+    final partnerProvider = Provider.of<PartnerProvider>(context, listen: false);
     setState(() {
-      _currentChildId = user.uid; // childId는 사용자 UID와 동일
+      _currentChildId = partnerProvider.sharedChildId ?? user.uid;
     });
     
     await _loadRoutineForDate(_selectedDate);

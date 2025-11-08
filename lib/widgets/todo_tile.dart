@@ -7,6 +7,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../theme/palette.dart';
 import '../theme/fonts.dart';
 import '../providers/todo_provider.dart';
+import '../providers/partner_provider.dart';
 import '../repos/routine_repo.dart';
 import '../screens/todo/activity_detail_modal.dart';
 
@@ -66,9 +67,13 @@ class TodoTile extends StatelessWidget {
       final dateStr = DateFormat('yyyy-MM-dd').format(now);
       final routineRepo = RoutineRepo();
       
+      // 공유 childId 사용 (배우자 연동 시)
+      final partnerProvider = context.read<PartnerProvider>();
+      final childId = partnerProvider.sharedChildId ?? user.uid;
+      
       // routine_recommendations에서 완료 상태 업데이트
       await routineRepo.updateRoutineItemCompletion(
-        childId: user.uid,
+        childId: childId,
         date: dateStr,
         itemIndex: itemIndex,
         completed: done,
@@ -76,7 +81,7 @@ class TodoTile extends StatelessWidget {
 
       // TodoProvider 새로고침
       await provider.loadRoutineRecommendation(
-        childId: user.uid,
+        childId: childId,
         date: dateStr,
       );
     } catch (e) {

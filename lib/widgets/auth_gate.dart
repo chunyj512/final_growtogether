@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:provider/provider.dart';
 import '../screens/home/home_page.dart';
 import '../screens/auth/start_screen.dart';
 import '../screens/auth/child_info_setup_screen.dart';
+import '../providers/partner_provider.dart';
 
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
@@ -45,6 +47,9 @@ class _ChildInfoCheckerState extends State<_ChildInfoChecker> {
   @override
   void initState() {
     super.initState();
+    // PartnerProvider 먼저 초기화 (동기적으로)
+    final partnerProvider = Provider.of<PartnerProvider>(context, listen: false);
+    partnerProvider.loadPartnerInfo();
     _checkChildInfo();
   }
 

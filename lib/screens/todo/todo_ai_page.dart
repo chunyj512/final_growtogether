@@ -10,6 +10,7 @@ import 'todo_page.dart';
 import '../settings/settings_screen.dart';
 import '../../repos/routine_repo.dart';
 import '../../providers/todo_provider.dart';
+import '../../providers/partner_provider.dart';
 import 'package:intl/intl.dart';
 
 class TodoAiPage extends StatefulWidget {
@@ -332,9 +333,13 @@ class _TodoAiPageState extends State<TodoAiPage> {
         timeStr = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
       }
 
+      // 공유 childId 사용 (배우자 연동 시)
+      final partnerProvider = context.read<PartnerProvider>();
+      final childId = partnerProvider.sharedChildId ?? user.uid;
+
       // routine_recommendations에 추가
       await _routineRepo.addManualRoutineItem(
-        childId: user.uid,
+        childId: childId,
         date: dateStr,
         time: timeStr,
         activity: task,
@@ -344,7 +349,7 @@ class _TodoAiPageState extends State<TodoAiPage> {
       // TodoProvider 새로고침
       final todoProvider = context.read<TodoProvider>();
       await todoProvider.loadRoutineRecommendation(
-        childId: user.uid,
+        childId: childId,
         date: dateStr,
       );
       

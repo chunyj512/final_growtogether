@@ -9,6 +9,7 @@ import '../../theme/fonts.dart';
 import '../../utils/page_transitions.dart';
 import '../../services/auth_service.dart';
 import '../../providers/points_provider.dart';
+import '../../providers/partner_provider.dart';
 import '../package/package_selection_screen.dart';
 import '../../data/package_data.dart';
 import '../home/home_page.dart';
@@ -80,7 +81,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
         // 아이 정보 로드
       try {
-        final childDoc = await FirebaseFirestore.instance.collection('children').doc(uid).get();
+        // 공유 childId 사용 (배우자 연동 시)
+        final partnerProvider = Provider.of<PartnerProvider>(context, listen: false);
+        final childId = partnerProvider.sharedChildId ?? uid;
+        
+        final childDoc = await FirebaseFirestore.instance.collection('children').doc(childId).get();
         final childData = childDoc.data();
         if (childData != null && mounted) {
           setState(() {
@@ -892,7 +897,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     throw Exception('로그인이 필요합니다');
                   }
 
-                  print('아이 정보 저장 시작: uid=$uid');
+                  // 공유 childId 사용 (배우자 연동 시)
+                  final partnerProvider = Provider.of<PartnerProvider>(context, listen: false);
+                  final childId = partnerProvider.sharedChildId ?? uid;
+                  
+                  print('아이 정보 저장 시작: childId=$childId');
 
                   // 나이 계산
                   final now = DateTime.now();
@@ -907,7 +916,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   print('계산된 나이: ${ageMonth}개월');
 
                   // Firestore 문서 존재 여부 확인
-                  final docRef = FirebaseFirestore.instance.collection('children').doc(uid);
+                  final docRef = FirebaseFirestore.instance.collection('children').doc(childId);
                   final docSnapshot = await docRef.get();
                   
                   final updateData = {

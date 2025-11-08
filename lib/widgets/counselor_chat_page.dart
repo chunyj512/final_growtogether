@@ -11,6 +11,7 @@ import 'package:growtogether/screens/todo/todo_page.dart';
 import 'package:growtogether/screens/settings/settings_screen.dart';
 import 'package:growtogether/utils/page_transitions.dart';
 import 'package:growtogether/repos/routine_repo.dart';
+import 'package:growtogether/providers/partner_provider.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
@@ -66,9 +67,13 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
     if (user == null) return;
 
     try {
+      // 공유 childId 사용 (배우자 연동 시)
+      final partnerProvider = context.read<PartnerProvider>();
+      final childId = partnerProvider.sharedChildId ?? user.uid;
+      
       final childDoc = await FirebaseFirestore.instance
           .collection('children')
-          .doc(user.uid)
+          .doc(childId)
           .get();
       
       if (childDoc.exists && mounted) {
@@ -285,9 +290,13 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
     final timeStr = '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
 
     try {
+      // 공유 childId 사용 (배우자 연동 시)
+      final partnerProvider = context.read<PartnerProvider>();
+      final childId = partnerProvider.sharedChildId ?? user.uid;
+
       // routine_recommendations에 추가
       await _routineRepo.addManualRoutineItem(
-        childId: user.uid,
+        childId: childId,
         date: dateStr,
         time: timeStr,
         activity: title,
@@ -297,7 +306,7 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
       // TodoProvider 새로고침
       final todoProvider = context.read<TodoProvider>();
       await todoProvider.loadRoutineRecommendation(
-        childId: user.uid,
+        childId: childId,
         date: dateStr,
       );
 

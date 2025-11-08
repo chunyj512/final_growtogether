@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:provider/provider.dart';
 import '../../data/package_data.dart';
 import '../../theme/palette.dart';
 import '../../theme/fonts.dart';
+import '../../providers/partner_provider.dart';
 import 'package_detail_modal.dart';
 
 class PackageSelectionScreen extends StatefulWidget {
@@ -48,8 +50,8 @@ class _PackageSelectionScreenState extends State<PackageSelectionScreen> {
 
   /// 현재 선택된 패키지 로드
   Future<void> _loadCurrentPackages() async {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
       setState(() {
         _isLoading = false;
       });
@@ -57,9 +59,13 @@ class _PackageSelectionScreenState extends State<PackageSelectionScreen> {
     }
 
     try {
+      // 공유 childId 사용 (배우자 연동 시)
+      final partnerProvider = Provider.of<PartnerProvider>(context, listen: false);
+      final childId = partnerProvider.sharedChildId ?? user.uid;
+      
       final doc = await FirebaseFirestore.instance
           .collection('children')
-          .doc(uid)
+          .doc(childId)
           .get();
 
       if (doc.exists && doc.data() != null) {
@@ -111,10 +117,14 @@ class _PackageSelectionScreenState extends State<PackageSelectionScreen> {
     });
 
     try {
-      final uid = FirebaseAuth.instance.currentUser?.uid;
-      if (uid == null) {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
         throw Exception('로그인이 필요합니다');
       }
+
+      // 공유 childId 사용 (배우자 연동 시)
+      final partnerProvider = Provider.of<PartnerProvider>(context, listen: false);
+      final childId = partnerProvider.sharedChildId ?? user.uid;
 
       // 패키지 이름을 ID로 변환
       final packageIds = _selectedPackages
@@ -126,10 +136,10 @@ class _PackageSelectionScreenState extends State<PackageSelectionScreen> {
         throw Exception('유효한 패키지가 없습니다.');
       }
 
-      print('패키지 저장 시작: uid=$uid, packages=$packageIds');
+      print('패키지 저장 시작: childId=$childId, packages=$packageIds');
 
       // Firestore 문서 존재 여부 확인
-      final docRef = FirebaseFirestore.instance.collection('children').doc(uid);
+      final docRef = FirebaseFirestore.instance.collection('children').doc(childId);
       final docSnapshot = await docRef.get();
 
       if (docSnapshot.exists) {

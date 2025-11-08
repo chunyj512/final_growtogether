@@ -141,7 +141,7 @@ class DiaryRepo {
     }
   }
 
-  /// 특정 날짜의 일기 조회
+  /// 특정 날짜의 일기 조회 (자신의 일기만)
   /// 
   /// 입력:
   /// - date: 날짜 (YYYY-MM-DD 형식)
@@ -177,6 +177,76 @@ class DiaryRepo {
     }
   }
 
+  /// 특정 날짜의 일기 조회 (자신과 배우자의 일기 모두)
+  /// 
+  /// 입력:
+  /// - date: 날짜 (YYYY-MM-DD 형식)
+  /// - partnerUid: 배우자 UID (선택사항, 없으면 users 문서에서 조회)
+  /// 
+  /// 출력(Map<String, List<Map<String, dynamic>>>): 
+  ///   - 'myDiary': 자신의 일기 (없으면 null)
+  ///   - 'partnerDiary': 배우자의 일기 (없으면 null)
+  Future<Map<String, Map<String, dynamic>?>> getDiariesWithPartner(
+    String date, {
+    String? partnerUid,
+  }) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      throw Exception('로그인이 필요합니다.');
+    }
+
+    print('📖 [getDiariesWithPartner] 일기 조회 시작: $date');
+
+    try {
+      // 배우자 UID 조회 (파라미터로 제공되지 않은 경우)
+      String? spouseUid = partnerUid;
+      if (spouseUid == null) {
+        final userDoc = await _db.collection('users').doc(user.uid).get();
+        if (userDoc.exists) {
+          spouseUid = userDoc.data()?['spouseUid'] as String?;
+        }
+      }
+
+      // 자신의 일기 조회
+      final myDiaryDoc = await _db
+          .collection('users')
+          .doc(user.uid)
+          .collection('diaries')
+          .doc(date)
+          .get();
+
+      Map<String, dynamic>? myDiary;
+      if (myDiaryDoc.exists) {
+        myDiary = myDiaryDoc.data();
+      }
+
+      // 배우자의 일기 조회 (배우자가 있는 경우)
+      Map<String, dynamic>? partnerDiary;
+      if (spouseUid != null) {
+        final partnerDiaryDoc = await _db
+            .collection('users')
+            .doc(spouseUid)
+            .collection('diaries')
+            .doc(date)
+            .get();
+
+        if (partnerDiaryDoc.exists) {
+          partnerDiary = partnerDiaryDoc.data();
+        }
+      }
+
+      print('✅ [getDiariesWithPartner] 일기 조회 성공: 내 일기=${myDiary != null}, 배우자 일기=${partnerDiary != null}');
+      
+      return {
+        'myDiary': myDiary,
+        'partnerDiary': partnerDiary,
+      };
+    } catch (e) {
+      print('❌ [getDiariesWithPartner] 일기 조회 실패: $e');
+      rethrow;
+    }
+  }
+
   /// 특정 날짜에 일기가 있는지 확인
   /// 
   /// 입력:
@@ -188,14 +258,15 @@ class DiaryRepo {
     return diary != null;
   }
 
-  /// 특정 월의 일기 목록 조회 (성능 최적화용)
+  /// 특정 월의 일기 목록 조회 (성능 최적화용, 자신과 배우자 모두)
   /// 
   /// 입력:
   /// - year: 연도
   /// - month: 월 (1-12)
+  /// - partnerUid: 배우자 UID (선택사항)
   /// 
   /// 출력(Set<String>): 일기가 있는 날짜들의 Set (YYYY-MM-DD 형식)
-  Future<Set<String>> getDiaryDatesForMonth(int year, int month) async {
+  Future<Set<String>> getDiaryDatesForMonth(int year, int month, {String? partnerUid}) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
       throw Exception('로그인이 필요합니다.');
@@ -204,6 +275,15 @@ class DiaryRepo {
     print('📅 [getDiaryDatesForMonth] 월별 일기 조회 시작: $year-$month');
 
     try {
+      // 배우자 UID 조회 (파라미터로 제공되지 않은 경우)
+      String? spouseUid = partnerUid;
+      if (spouseUid == null) {
+        final userDoc = await _db.collection('users').doc(user.uid).get();
+        if (userDoc.exists) {
+          spouseUid = userDoc.data()?['spouseUid'] as String?;
+        }
+      }
+
       // 해당 월의 첫날과 마지막날 계산
       final firstDay = DateTime(year, month, 1);
       final lastDay = DateTime(year, month + 1, 0);
@@ -211,8 +291,10 @@ class DiaryRepo {
       final startDate = DateFormat('yyyy-MM-dd').format(firstDay);
       final endDate = DateFormat('yyyy-MM-dd').format(lastDay);
 
-      // Firestore 쿼리로 해당 월의 일기 문서들 가져오기
-      final diariesSnapshot = await _db
+      final diaryDates = <String>{};
+
+      // 자신의 일기 조회
+      final myDiariesSnapshot = await _db
           .collection('users')
           .doc(user.uid)
           .collection('diaries')
@@ -220,9 +302,24 @@ class DiaryRepo {
           .where('date', isLessThanOrEqualTo: endDate)
           .get();
 
-      final diaryDates = diariesSnapshot.docs
-          .map((doc) => doc.id) // 문서 ID가 날짜 (YYYY-MM-DD)
-          .toSet();
+      diaryDates.addAll(
+        myDiariesSnapshot.docs.map((doc) => doc.id),
+      );
+
+      // 배우자의 일기 조회 (배우자가 있는 경우)
+      if (spouseUid != null) {
+        final partnerDiariesSnapshot = await _db
+            .collection('users')
+            .doc(spouseUid)
+            .collection('diaries')
+            .where('date', isGreaterThanOrEqualTo: startDate)
+            .where('date', isLessThanOrEqualTo: endDate)
+            .get();
+
+        diaryDates.addAll(
+          partnerDiariesSnapshot.docs.map((doc) => doc.id),
+        );
+      }
 
       print('✅ [getDiaryDatesForMonth] 일기 조회 성공: ${diaryDates.length}개');
       return diaryDates;

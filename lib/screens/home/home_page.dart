@@ -9,6 +9,7 @@ import '../../theme/fonts.dart';
 import '../../utils/page_transitions.dart';
 import '../../providers/todo_provider.dart';
 import '../../providers/points_provider.dart';
+import '../../providers/partner_provider.dart';
 import '../todo/todo_page.dart';
 import '../calendar/calendar_screen.dart';
 import '../settings/settings_screen.dart';
@@ -34,6 +35,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool _isLoadingRoutine = true;
   bool _isLoadingDiary = true;
   Map<String, dynamic>? _todayDiary; // 오늘의 일기
+  Map<String, dynamic>? _partnerDiary; // 배우자 일기
+  final PageController _diaryPageController = PageController();
+  int _diaryPageIndex = 0; // 현재 일기 페이지 인덱스
   String _childName = '사랑둥이'; // 아이 이름
   int _daysTogether = 0; // 함께한 일수
 
@@ -41,14 +45,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _loadTodayRoutine();
-    _loadTodayDiary();
-    _loadChildInfo();
+    // PartnerProvider 초기화 후 데이터 로드
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final partnerProvider = Provider.of<PartnerProvider>(context, listen: false);
+      await partnerProvider.loadPartnerInfo();
+      _loadTodayRoutine();
+      _loadTodayDiary();
+      _loadChildInfo();
+    });
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _diaryPageController.dispose();
     super.dispose();
   }
 
@@ -76,8 +86,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         return;
       }
 
-      // 실제 사용자 UID를 childId로 사용
-      final childId = user.uid;
+      // 공유 childId 사용 (배우자 연동 시)
+      final partnerProvider = Provider.of<PartnerProvider>(context, listen: false);
+      final childId = partnerProvider.sharedChildId ?? user.uid;
       final date = DateFormat('yyyy-MM-dd').format(DateTime.now());
       
       final todoProvider = Provider.of<TodoProvider>(context, listen: false);
@@ -131,7 +142,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (user == null) return;
 
     try {
-      final childDoc = await _db.collection('children').doc(user.uid).get();
+      // 공유 childId 사용 (배우자 연동 시)
+      final partnerProvider = Provider.of<PartnerProvider>(context, listen: false);
+      final childId = partnerProvider.sharedChildId ?? user.uid;
+      
+      final childDoc = await _db.collection('children').doc(childId).get();
       if (childDoc.exists) {
         final childData = childDoc.data();
         final birthDateTimestamp = childData?['birthDate'] as Timestamp?;
@@ -163,11 +178,27 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
     try {
       final date = DateFormat('yyyy-MM-dd').format(DateTime.now());
-      final diary = await _diaryRepo.getDiary(date);
-      setState(() {
-        _todayDiary = diary;
-        _isLoadingDiary = false;
-      });
+      final partnerProvider = Provider.of<PartnerProvider>(context, listen: false);
+      
+      // 배우자가 있으면 두 일기 모두 조회, 없으면 자신의 일기만
+      if (partnerProvider.isConnected) {
+        final diaries = await _diaryRepo.getDiariesWithPartner(date, partnerUid: partnerProvider.partnerId);
+        setState(() {
+          _todayDiary = diaries['myDiary'];
+          _partnerDiary = diaries['partnerDiary'];
+          _isLoadingDiary = false;
+          // 일기 페이지 인덱스 초기화 (자신의 일기가 있으면 0, 없으면 1)
+          _diaryPageIndex = _todayDiary != null ? 0 : (_partnerDiary != null ? 1 : 0);
+        });
+      } else {
+        final diary = await _diaryRepo.getDiary(date);
+        setState(() {
+          _todayDiary = diary;
+          _partnerDiary = null;
+          _isLoadingDiary = false;
+          _diaryPageIndex = 0;
+        });
+      }
     } catch (e) {
       print('❌ [HomePage] 일기 로드 실패: $e');
       setState(() {
@@ -672,6 +703,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Widget _buildDiaryCard() {
+    // 일기 개수 확인
+    final diaryCount = (_todayDiary != null ? 1 : 0) + (_partnerDiary != null ? 1 : 0);
+    final hasMultipleDiaries = diaryCount > 1;
+    
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -688,14 +723,39 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'AI 일기',
-            style: TextStyle(
-              fontFamily: AppFonts.primaryFont,
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: Palette.black,
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'AI 일기',
+                style: TextStyle(
+                  fontFamily: AppFonts.primaryFont,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Palette.black,
+                ),
+              ),
+              if (hasMultipleDiaries) ...[
+                Row(
+                  children: [
+                    // 페이지 인디케이터
+                    ...List.generate(diaryCount, (index) {
+                      return Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 2),
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: _diaryPageIndex == index
+                              ? Palette.mainRed
+                              : Palette.greyBorder,
+                        ),
+                      );
+                    }),
+                  ],
+                ),
+              ],
+            ],
           ),
           const SizedBox(height: 12),
           if (_isLoadingDiary)
@@ -708,7 +768,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 ),
               ),
             )
-          else if (_todayDiary == null)
+          else if (diaryCount == 0)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(
@@ -720,9 +780,73 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 ),
               ),
             )
+          else if (hasMultipleDiaries)
+            // 슬라이드 가능한 일기 카드
+            SizedBox(
+              height: 80, // 고정 높이
+              child: PageView.builder(
+                controller: _diaryPageController,
+                onPageChanged: (index) {
+                  setState(() {
+                    _diaryPageIndex = index;
+                  });
+                },
+                itemCount: diaryCount,
+                itemBuilder: (context, index) {
+                  // 자신의 일기가 있으면 0번, 배우자 일기는 1번
+                  final diary = index == 0 && _todayDiary != null
+                      ? _todayDiary
+                      : _partnerDiary;
+                  final isMyDiary = index == 0 && _todayDiary != null;
+                  
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (hasMultipleDiaries) ...[
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: isMyDiary
+                                    ? Palette.mainRed.withOpacity(0.1)
+                                    : Palette.greyBorder.withOpacity(0.3),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                isMyDiary ? '내 일기' : '배우자 일기',
+                                style: TextStyle(
+                                  fontFamily: AppFonts.primaryFont,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  color: isMyDiary ? Palette.mainRed : Palette.greyText,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                      Expanded(
+                        child: Text(
+                          _getDiaryPreview(diary?['content'] ?? ''),
+                          style: TextStyle(
+                            fontFamily: AppFonts.primaryFont,
+                            fontSize: 12,
+                            color: Palette.black,
+                            height: 1.5,
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            )
           else
+            // 일기가 하나만 있는 경우
             Text(
-              _getDiaryPreview(_todayDiary!['content'] ?? ''),
+              _getDiaryPreview((_todayDiary ?? _partnerDiary)?['content'] ?? ''),
               style: TextStyle(
                 fontFamily: AppFonts.primaryFont,
                 fontSize: 12,
@@ -733,7 +857,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           const SizedBox(height: 12),
           GestureDetector(
             onTap: () async {
-              if (_todayDiary == null) {
+              final diaryCount = (_todayDiary != null ? 1 : 0) + (_partnerDiary != null ? 1 : 0);
+              
+              if (diaryCount == 0) {
                 // 일기가 없으면 만들러 가기
                 await Navigator.push(
                   context,
@@ -742,11 +868,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 // 돌아왔을 때 일기 새로고침
                 _loadTodayDiary();
               } else {
-                // 일기가 있으면 상세 보기
-                AppTransitions.fade(
-                  context,
-                  DiaryDetailScreen(diaryData: _todayDiary!),
-                );
+                // 현재 보고 있는 일기 가져오기
+                final currentDiary = _diaryPageIndex == 0 && _todayDiary != null
+                    ? _todayDiary
+                    : _partnerDiary;
+                
+                if (currentDiary != null) {
+                  // 일기가 있으면 상세 보기
+                  AppTransitions.fade(
+                    context,
+                    DiaryDetailScreen(diaryData: currentDiary),
+                  );
+                }
               }
             },
             child: Container(

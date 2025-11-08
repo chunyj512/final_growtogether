@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:table_calendar/table_calendar.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 import 'package:growtogether/screens/todo/todo_page.dart';
 import 'package:growtogether/screens/home/home_page.dart';
 import 'package:growtogether/screens/settings/settings_screen.dart';
@@ -9,6 +10,7 @@ import 'package:growtogether/screens/counselor/counselor_selection_page.dart';
 import 'package:growtogether/screens/diary/diary_detail_screen.dart';
 import 'package:growtogether/repos/diary_repo.dart';
 import 'package:growtogether/utils/page_transitions.dart';
+import 'package:growtogether/providers/partner_provider.dart';
 
 class CalendarScreen extends StatefulWidget {
   const CalendarScreen({Key? key}) : super(key: key);
@@ -33,7 +35,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
   /// 해당 월의 일기 목록 로드
   Future<void> _loadDiaryDatesForMonth(int year, int month) async {
     try {
-      final dates = await _diaryRepo.getDiaryDatesForMonth(year, month);
+      final partnerProvider = Provider.of<PartnerProvider>(context, listen: false);
+      final dates = await _diaryRepo.getDiaryDatesForMonth(
+        year, 
+        month, 
+        partnerUid: partnerProvider.partnerId,
+      );
       if (mounted) {
         setState(() {
           _diaryDates = dates;
@@ -51,18 +58,39 @@ class _CalendarScreenState extends State<CalendarScreen> {
       _focusedDay = focusedDay;
     });
 
-    // 일기 조회
+    // 일기 조회 (배우자 일기도 포함)
     final date = DateFormat('yyyy-MM-dd').format(selectedDay);
     try {
-      final diary = await _diaryRepo.getDiary(date);
-      if (diary != null && mounted) {
-        // 일기 상세 화면으로 이동
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => DiaryDetailScreen(diaryData: diary),
-          ),
+      final partnerProvider = Provider.of<PartnerProvider>(context, listen: false);
+      
+      if (partnerProvider.isConnected) {
+        // 배우자가 있으면 두 일기 모두 조회
+        final diaries = await _diaryRepo.getDiariesWithPartner(
+          date, 
+          partnerUid: partnerProvider.partnerId,
         );
+        
+        // 자신의 일기를 우선 표시 (없으면 배우자 일기)
+        final diary = diaries['myDiary'] ?? diaries['partnerDiary'];
+        if (diary != null && mounted) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => DiaryDetailScreen(diaryData: diary),
+            ),
+          );
+        }
+      } else {
+        // 배우자가 없으면 자신의 일기만 조회
+        final diary = await _diaryRepo.getDiary(date);
+        if (diary != null && mounted) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => DiaryDetailScreen(diaryData: diary),
+            ),
+          );
+        }
       }
     } catch (e) {
       print('❌ [CalendarScreen] 일기 조회 실패: $e');

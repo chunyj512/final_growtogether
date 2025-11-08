@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'dart:async';
 import 'package:intl/intl.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:provider/provider.dart';
 import '../../theme/palette.dart';
 import '../../theme/fonts.dart';
 import '../../utils/page_transitions.dart';
 import '../../repos/diary_repo.dart';
+import '../../providers/partner_provider.dart';
 import 'diary_preview_screen.dart';
 
 class DiaryGeneratingScreen extends StatefulWidget {
@@ -50,12 +52,13 @@ class _DiaryGeneratingScreenState extends State<DiaryGeneratingScreen> {
           .cast<String>()
           .toList();
 
-      // 실제 사용자 UID를 childId로 사용
+      // 공유 childId 사용 (배우자 연동 시, 루틴 데이터 조회용)
       final user = FirebaseAuth.instance.currentUser;
       if (user == null) {
         throw Exception('로그인이 필요합니다.');
       }
-      final childId = user.uid;
+      final partnerProvider = Provider.of<PartnerProvider>(context, listen: false);
+      final childId = partnerProvider.sharedChildId ?? user.uid;
       final targetDate = widget.selectedDate ?? DateTime.now();
       final date = DateFormat('yyyy-MM-dd').format(targetDate);
 

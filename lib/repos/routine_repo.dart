@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../theme/palette.dart';
 
@@ -43,12 +44,25 @@ class RoutineRepo {
   }
 
   /// children 문서에서 직접 읽기 (fallback용)
+  /// 배우자 연동 시 sharedChildId를 사용하지만, children 문서는 개별 uid로 저장됨
+  /// 따라서 sharedChildId가 있으면 해당 문서를 사용, 없으면 childId 문서 사용
   Future<Map<String, dynamic>?> getChildDocument(String childId) async {
     try {
-      final doc = await _db.collection('children').doc(childId).get();
+      // 먼저 childId로 시도 (sharedChildId인 경우)
+      var doc = await _db.collection('children').doc(childId).get();
       if (doc.exists) {
         return doc.data();
       }
+      
+      // 없으면 현재 사용자의 uid로 시도 (fallback)
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null && childId != user.uid) {
+        doc = await _db.collection('children').doc(user.uid).get();
+        if (doc.exists) {
+          return doc.data();
+        }
+      }
+      
       return null;
     } catch (e) {
       print('❌ [RoutineRepo] children 문서 읽기 실패: $e');
@@ -220,7 +234,7 @@ class RoutineRepo {
     }
   }
 
-  /// 루틴 아이템 완료 상태 업데이트
+  /// 루틴 아이템 완료 상태 업데이트 (동시성 문제 방지를 위해 트랜잭션 사용)
   /// 
   /// 입력:
   /// - childId: 아이 ID
@@ -236,31 +250,34 @@ class RoutineRepo {
     try {
       final recId = '${date}_$childId';
       final docRef = _db.collection('routine_recommendations').doc(recId);
-      final doc = await docRef.get();
       
-      if (!doc.exists) {
-        throw Exception('루틴 추천 데이터를 찾을 수 없습니다.');
-      }
-      
-      final data = doc.data()!;
-      final items = List<Map<String, dynamic>>.from(data['items'] as List);
-      
-      if (itemIndex < 0 || itemIndex >= items.length) {
-        throw Exception('유효하지 않은 아이템 인덱스입니다.');
-      }
-      
-      // 완료 상태 업데이트
-      items[itemIndex]['completed'] = completed;
-      if (completed) {
-        // 배열 내부에는 serverTimestamp()를 사용할 수 없으므로 Timestamp 객체 사용
-        items[itemIndex]['completedAt'] = Timestamp.now();
-      } else {
-        items[itemIndex].remove('completedAt');
-      }
-      
-      await docRef.update({
-        'items': items,
-        'updatedAt': FieldValue.serverTimestamp(),
+      // 트랜잭션으로 동시성 문제 방지
+      await _db.runTransaction((transaction) async {
+        final doc = await transaction.get(docRef);
+        
+        if (!doc.exists) {
+          throw Exception('루틴 추천 데이터를 찾을 수 없습니다.');
+        }
+        
+        final data = doc.data()!;
+        final items = List<Map<String, dynamic>>.from(data['items'] as List);
+        
+        if (itemIndex < 0 || itemIndex >= items.length) {
+          throw Exception('유효하지 않은 아이템 인덱스입니다.');
+        }
+        
+        // 완료 상태 업데이트
+        items[itemIndex]['completed'] = completed;
+        if (completed) {
+          items[itemIndex]['completedAt'] = Timestamp.now();
+        } else {
+          items[itemIndex].remove('completedAt');
+        }
+        
+        transaction.update(docRef, {
+          'items': items,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
       });
       
       print('✅ [RoutineRepo] 루틴 아이템 완료 상태 업데이트: index=$itemIndex, completed=$completed');
@@ -270,7 +287,7 @@ class RoutineRepo {
     }
   }
 
-  /// 수동으로 루틴 아이템 추가
+  /// 수동으로 루틴 아이템 추가 (동시성 문제 방지를 위해 트랜잭션 사용)
   /// 
   /// 입력:
   /// - childId: 아이 ID
@@ -290,74 +307,78 @@ class RoutineRepo {
     try {
       final recId = '${date}_$childId';
       final docRef = _db.collection('routine_recommendations').doc(recId);
-      final doc = await docRef.get();
       
-      // 문서가 없으면 생성
-      Map<String, dynamic> newItem = {
-        'time': time,
-        'activity': activity,
-        'tip': tip ?? '',
-        'tags': tags ?? [],
-        'completed': false,
-        'isManual': true, // 수동 추가 표시
-      };
-      
-      if (!doc.exists) {
-        // 문서가 없으면 새로 생성
-        // 패키지 정보는 children 문서에서 가져오기
-        final childDoc = await getChildDocument(childId);
-        final packages = (childDoc?['selectedPackages'] as List<dynamic>?)
-            ?.map((e) => e.toString())
-            .where((e) => e.isNotEmpty)
-            .toList() ?? [];
+      // 트랜잭션으로 동시성 문제 방지
+      await _db.runTransaction((transaction) async {
+        final doc = await transaction.get(docRef);
         
-        await docRef.set({
-          'childId': childId,
-          'date': date,
-          'items': [newItem],
-          'appliedPackages': packages,
-          'selectedPackages': packages,
-          'createdAt': FieldValue.serverTimestamp(),
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-        print('✅ [RoutineRepo] 새 루틴 문서 생성 및 수동 아이템 추가: $recId');
-      } else {
-        // 기존 문서에 아이템 추가
-        final data = doc.data()!;
-        final items = List<Map<String, dynamic>>.from(data['items'] as List);
+        // 문서가 없으면 생성
+        Map<String, dynamic> newItem = {
+          'time': time,
+          'activity': activity,
+          'tip': tip ?? '',
+          'tags': tags ?? [],
+          'completed': false,
+          'isManual': true, // 수동 추가 표시
+        };
         
-        // 시간순으로 정렬하기 위해 시간을 분으로 변환하는 함수
-        int timeToMinutes(String timeStr) {
-          final match = RegExp(r'(\d{1,2})[:시](\d{1,2})?').firstMatch(timeStr);
-          if (match == null) return 0;
-          final hour = int.tryParse(match.group(1) ?? '') ?? 0;
-          final minute = int.tryParse(match.group(2) ?? '') ?? 0;
-          return hour * 60 + minute;
+        if (!doc.exists) {
+          // 문서가 없으면 새로 생성
+          // 패키지 정보는 children 문서에서 가져오기 (트랜잭션 외부에서 조회)
+          final childDoc = await getChildDocument(childId);
+          final packages = (childDoc?['selectedPackages'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .where((e) => e.isNotEmpty)
+              .toList() ?? [];
+          
+          transaction.set(docRef, {
+            'childId': childId,
+            'date': date,
+            'items': [newItem],
+            'appliedPackages': packages,
+            'selectedPackages': packages,
+            'createdAt': FieldValue.serverTimestamp(),
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+          print('✅ [RoutineRepo] 새 루틴 문서 생성 및 수동 아이템 추가: $recId');
+        } else {
+          // 기존 문서에 아이템 추가
+          final data = doc.data()!;
+          final items = List<Map<String, dynamic>>.from(data['items'] as List);
+          
+          // 시간순으로 정렬하기 위해 시간을 분으로 변환하는 함수
+          int timeToMinutes(String timeStr) {
+            final match = RegExp(r'(\d{1,2})[:시](\d{1,2})?').firstMatch(timeStr);
+            if (match == null) return 0;
+            final hour = int.tryParse(match.group(1) ?? '') ?? 0;
+            final minute = int.tryParse(match.group(2) ?? '') ?? 0;
+            return hour * 60 + minute;
+          }
+          
+          // 새 아이템 추가
+          items.add(newItem);
+          
+          // 시간순으로 정렬
+          items.sort((a, b) {
+            final aTime = timeToMinutes((a['time'] ?? '').toString());
+            final bTime = timeToMinutes((b['time'] ?? '').toString());
+            return aTime.compareTo(bTime);
+          });
+          
+          transaction.update(docRef, {
+            'items': items,
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+          print('✅ [RoutineRepo] 수동 아이템 추가: $recId, activity=$activity');
         }
-        
-        // 새 아이템 추가
-        items.add(newItem);
-        
-        // 시간순으로 정렬
-        items.sort((a, b) {
-          final aTime = timeToMinutes((a['time'] ?? '').toString());
-          final bTime = timeToMinutes((b['time'] ?? '').toString());
-          return aTime.compareTo(bTime);
-        });
-        
-        await docRef.update({
-          'items': items,
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-        print('✅ [RoutineRepo] 수동 아이템 추가: $recId, activity=$activity');
-      }
+      });
     } catch (e) {
       print('❌ [RoutineRepo] 수동 아이템 추가 실패: $e');
       rethrow;
     }
   }
 
-  /// 루틴 아이템 삭제
+  /// 루틴 아이템 삭제 (동시성 문제 방지를 위해 트랜잭션 사용)
   /// 
   /// 입력:
   /// - childId: 아이 ID
@@ -371,25 +392,29 @@ class RoutineRepo {
     try {
       final recId = '${date}_$childId';
       final docRef = _db.collection('routine_recommendations').doc(recId);
-      final doc = await docRef.get();
       
-      if (!doc.exists) {
-        throw Exception('루틴 추천 데이터를 찾을 수 없습니다.');
-      }
-      
-      final data = doc.data()!;
-      final items = List<Map<String, dynamic>>.from(data['items'] as List);
-      
-      if (itemIndex < 0 || itemIndex >= items.length) {
-        throw Exception('유효하지 않은 아이템 인덱스입니다.');
-      }
-      
-      // 아이템 삭제
-      items.removeAt(itemIndex);
-      
-      await docRef.update({
-        'items': items,
-        'updatedAt': FieldValue.serverTimestamp(),
+      // 트랜잭션으로 동시성 문제 방지
+      await _db.runTransaction((transaction) async {
+        final doc = await transaction.get(docRef);
+        
+        if (!doc.exists) {
+          throw Exception('루틴 추천 데이터를 찾을 수 없습니다.');
+        }
+        
+        final data = doc.data()!;
+        final items = List<Map<String, dynamic>>.from(data['items'] as List);
+        
+        if (itemIndex < 0 || itemIndex >= items.length) {
+          throw Exception('유효하지 않은 아이템 인덱스입니다.');
+        }
+        
+        // 아이템 삭제
+        items.removeAt(itemIndex);
+        
+        transaction.update(docRef, {
+          'items': items,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
       });
       
       print('✅ [RoutineRepo] 루틴 아이템 삭제: index=$itemIndex');
@@ -399,7 +424,7 @@ class RoutineRepo {
     }
   }
 
-  /// 루틴 아이템 수정
+  /// 루틴 아이템 수정 (동시성 문제 방지를 위해 트랜잭션 사용)
   /// 
   /// 입력:
   /// - childId: 아이 ID
@@ -417,42 +442,50 @@ class RoutineRepo {
     try {
       final recId = '${date}_$childId';
       final docRef = _db.collection('routine_recommendations').doc(recId);
-      final doc = await docRef.get();
       
-      if (!doc.exists) {
-        throw Exception('루틴 추천 데이터를 찾을 수 없습니다.');
-      }
-      
-      final data = doc.data()!;
-      final items = List<Map<String, dynamic>>.from(data['items'] as List);
-      
-      if (itemIndex < 0 || itemIndex >= items.length) {
-        throw Exception('유효하지 않은 아이템 인덱스입니다.');
-      }
-      
-      // 아이템 수정
-      items[itemIndex]['title'] = newTitle;
-      items[itemIndex]['time'] = newTime;
-      items[itemIndex]['content'] = newTitle; // content도 함께 업데이트
-      
-      // 시간순으로 정렬
-      int timeToMinutes(String timeStr) {
-        final match = RegExp(r'(\d{1,2})[:시](\d{1,2})?').firstMatch(timeStr);
-        if (match == null) return 0;
-        final hour = int.tryParse(match.group(1) ?? '') ?? 0;
-        final minute = int.tryParse(match.group(2) ?? '') ?? 0;
-        return hour * 60 + minute;
-      }
-      
-      items.sort((a, b) {
-        final aTime = timeToMinutes((a['time'] ?? '').toString());
-        final bTime = timeToMinutes((b['time'] ?? '').toString());
-        return aTime.compareTo(bTime);
-      });
-      
-      await docRef.update({
-        'items': items,
-        'updatedAt': FieldValue.serverTimestamp(),
+      // 트랜잭션으로 동시성 문제 방지
+      await _db.runTransaction((transaction) async {
+        final doc = await transaction.get(docRef);
+        
+        if (!doc.exists) {
+          throw Exception('루틴 추천 데이터를 찾을 수 없습니다.');
+        }
+        
+        final data = doc.data()!;
+        final items = List<Map<String, dynamic>>.from(data['items'] as List);
+        
+        if (itemIndex < 0 || itemIndex >= items.length) {
+          throw Exception('유효하지 않은 아이템 인덱스입니다.');
+        }
+        
+        // 아이템 수정
+        items[itemIndex]['title'] = newTitle;
+        items[itemIndex]['time'] = newTime;
+        items[itemIndex]['content'] = newTitle; // content도 함께 업데이트
+        // activity도 업데이트 (routine_recommendations 형식에 맞춤)
+        if (items[itemIndex].containsKey('activity')) {
+          items[itemIndex]['activity'] = newTitle;
+        }
+        
+        // 시간순으로 정렬
+        int timeToMinutes(String timeStr) {
+          final match = RegExp(r'(\d{1,2})[:시](\d{1,2})?').firstMatch(timeStr);
+          if (match == null) return 0;
+          final hour = int.tryParse(match.group(1) ?? '') ?? 0;
+          final minute = int.tryParse(match.group(2) ?? '') ?? 0;
+          return hour * 60 + minute;
+        }
+        
+        items.sort((a, b) {
+          final aTime = timeToMinutes((a['time'] ?? '').toString());
+          final bTime = timeToMinutes((b['time'] ?? '').toString());
+          return aTime.compareTo(bTime);
+        });
+        
+        transaction.update(docRef, {
+          'items': items,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
       });
       
       print('✅ [RoutineRepo] 루틴 아이템 수정: index=$itemIndex, title=$newTitle, time=$newTime');
@@ -462,3 +495,4 @@ class RoutineRepo {
     }
   }
 }
+
