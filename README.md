@@ -34,14 +34,37 @@
 
 ---
 
+## 🚀 최신 업데이트 (2025.11)
+
+### ✨ Routine V2 시스템 완전 구현
+
+**Template → Tag Pool 구조**
+- 템플릿은 시간대와 태그만 제공 (`timeBlocks` + `fallbackActivities`)
+- 확장팩(Package)이 실제 활동을 정의하여 우선 적용
+- 확장팩이 없는 시간대는 템플릿의 fallback 활동으로 자동 채움
+
+**주요 개선사항**
+- ✅ 시간순 정렬 로직 개선 (정확한 시간 계산)
+- ✅ 활동 중복 방지 (하루에 같은 활동 2번 방지)
+- ✅ 36개월 초과 아이에 대한 fallback 처리
+- ✅ 전체 화면 로딩 다이얼로그 추가
+- ✅ 일정 완료 UI/UX 개선 (안내 문구 + 색상 채움 방식)
+
+**일정 완료 UX 개선**
+- 일정 클릭 시 "왜 이 일정이 추가되었나요?" 안내 문구 표시
+- tip 정보를 팝업에 표시하여 일정의 목적을 명확히 전달
+- 완료 시 취소선 대신 색상 채움 방식으로 변경 (연한 빨간색 배경 + 테두리)
+
+---
+
 ## 🧠 기술 스택
 
 * **Frontend**: Flutter (Dart 3.9+)
 * **Backend**: Firebase (Auth, Firestore, Storage)
-* **AI 연동**: OpenAI GPT API (Firebase Functions 또는 dart_openai)
+* **AI 연동**: OpenAI GPT API (Firebase Functions)
 * **상태관리**: Provider
 * **UI**: Material 3 + Custom Theme (`lib/theme/`)
-* **배포**: Firebase Hosting (Web)
+* **배포**: Firebase Hosting (Web), Firebase Functions (Cloud Functions)
 
 ---
 
@@ -79,9 +102,11 @@ lib/
 │   ├── user_repo.dart          # 사용자 데이터
 │   ├── todo_repo.dart          # 할일 데이터
 │   ├── todo_ai_repo.dart       # AI 할일 데이터
+│   ├── routine_repo.dart       # 루틴 데이터 (V2)
 │   ├── event_repo.dart         # 이벤트 데이터
 │   └── config_repo.dart        # 설정 데이터
 ├── widgets/                     # 재사용 위젯
+│   ├── todo_completion_popup.dart  # 일정 완료 팝업
 │   └── counselor_chat_page.dart # 상담 채팅 위젯
 ├── theme/                       # 테마
 │   ├── palette.dart            # 색상 팔레트
@@ -89,6 +114,21 @@ lib/
 └── utils/                       # 유틸리티
     ├── gpt_utils.dart          # GPT 유틸
     └── page_transitions.dart   # 페이지 전환
+
+functions/
+├── src/
+│   ├── recommendRoutineV2.ts   # 루틴 추천 Cloud Function (V2)
+│   ├── lib/
+│   │   ├── overrides.ts        # 패키지 오버라이드 로직
+│   │   ├── time.ts             # 시간 유틸리티
+│   │   └── validators.ts       # 템플릿 검증
+│   └── types.ts                # TypeScript 타입 정의
+├── seed/
+│   └── seedTemplatesV2TagPool.js  # 템플릿 시드 스크립트
+└── packages/                   # 확장팩 데이터
+    ├── montessori.js
+    ├── attachment.js
+    └── ...
 ```
 
 ---
@@ -102,6 +142,7 @@ lib/
 | AI 역할  | 감정 분석, 상담      | 루틴 생성, 상담, 일기 생성   |
 | 주요 화면  | 감정 리포트 / 감정 분석 | 루틴 / 상담 / 일기 / 포인트 |
 | 보상 구조  | 없음             | 포인트 적립 + 확장팩 교환    |
+| 루틴 시스템 | V1 (기본 템플릿) | V2 (Template → Tag Pool) |
 
 ---
 
@@ -117,13 +158,23 @@ lib/
    → `models/` 폴더에서 `emotion_model.dart`는 제거됨
 
 3. **GPT는 세 가지 역할만 수행:**
-   * AI 루틴 생성 (`todo_ai_repo.dart`)
+   * AI 루틴 생성 (`todo_ai_repo.dart` → `recommendRoutineV2` Cloud Function)
    * 육아 Q&A 상담 (`counselor_chat_page.dart`)
    * 일기 요약 및 변환 (`diary_generating_screen.dart`)
 
-4. **Firestore 구조는 `users/{uid}/routines` 또는 `users/{uid}/todos` 중심.**
+4. **Firestore 구조:**
+   * `routine_recommendations/{date}_{childId}` - 루틴 추천 데이터
+   * `routine_templates_v2/{templateId}` - 템플릿 데이터 (Tag Pool 구조)
+   * `packages/{packageId}` - 확장팩 데이터
+   * `users/{uid}/routines` 또는 `users/{uid}/todos` - 사용자 루틴
 
 5. **루틴 수행 → 포인트 적립 → 일기 열람/확장팩 교환.**
+
+6. **Routine V2 시스템:**
+   * 템플릿은 시간대와 태그만 제공
+   * 확장팩이 실제 활동을 정의하여 우선 적용
+   * 확장팩이 없는 시간대는 템플릿의 fallback 활동으로 자동 채움
+   * 같은 활동이 하루에 두 번 나오지 않도록 중복 방지
 
 ---
 
@@ -133,6 +184,7 @@ lib/
 > 감정 분석·리포트 기능은 모두 제거되었으며,
 > AI가 아이의 하루 루틴을 추천하고 부모는 체크만 수행하는 구조입니다.
 > 핵심 기능은 루틴 생성, 육아 Q&A 상담, 포인트 기반 프리미엄 일기입니다.
+> Routine V2 시스템은 Template → Tag Pool 구조로, 확장팩이 실제 활동을 정의합니다.
 > Emotion 관련 코드는 사용하지 마세요.
 
 ---
@@ -147,11 +199,18 @@ lib/
 ### 설치
 ```bash
 flutter pub get
+cd functions && npm install
 ```
 
 ### 실행
 ```bash
+# Flutter 앱 실행
 flutter run
+
+# Cloud Functions 배포
+cd functions
+npm run build
+firebase deploy --only functions:recommendRoutineV2
 ```
 
 ---
