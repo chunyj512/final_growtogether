@@ -55,6 +55,19 @@ firebase_options.dart.backup
 **/google-services.json
 functions/seedTemplate.html
 functions/seedTemplate.js
+.firebase/
+functions/lib/
+functions/seed/
+functions/seedData.json
+functions/seedPackages.js
+functions/templateExamples.js
+seedTemplate.js
+# Development/utility scripts
+functions/scripts/
+functions/checkPackageData.js
+functions/createTestChild.js
+functions/deleteRoutineRecommendations.js
+functions/seedAppTestData.js
 
 # IDE
 .vscode/

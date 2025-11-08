@@ -104,15 +104,6 @@ class _TodoPageState extends State<TodoPage> {
     }
   }
 
-  /// 날짜 변경
-  void _changeDate(int days) {
-    final newDate = _selectedDate.add(Duration(days: days));
-    setState(() {
-      _selectedDate = newDate;
-    });
-    _loadRoutineForDate(newDate);
-  }
-
   /// 특정 날짜로 이동
   void _selectDate(DateTime date) {
     setState(() {
@@ -283,17 +274,6 @@ class _TodoPageState extends State<TodoPage> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // 이전 날짜 버튼
-                    IconButton(
-                      icon: Icon(
-                        Icons.chevron_left,
-                        color: Palette.greyText,
-                        size: isSmallScreen ? 20 : 24,
-                      ),
-                      onPressed: () => _changeDate(-1),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                    ),
                     Text(
                       '${_getDay()}',
                       style: TextStyle(
@@ -329,17 +309,6 @@ class _TodoPageState extends State<TodoPage> {
                           ),
                         ],
                       ),
-                    ),
-                    // 다음 날짜 버튼
-                    IconButton(
-                      icon: Icon(
-                        Icons.chevron_right,
-                        color: Palette.greyText,
-                        size: isSmallScreen ? 20 : 24,
-                      ),
-                      onPressed: () => _changeDate(1),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
                     ),
                   ],
                 ),
@@ -1240,7 +1209,7 @@ class _TodoPageState extends State<TodoPage> {
           child: Text(
             time,
             style: TextStyle(
-              fontSize: isSmallScreen ? 11 : 12,
+              fontSize: isSmallScreen ? 14 : 16,
               fontWeight: FontWeight.w300,
               fontFamily: AppFonts.primaryFont,
               color: Palette.greyText,
@@ -1300,7 +1269,7 @@ class _TodoPageState extends State<TodoPage> {
                       child: Text(
                         title,
                         style: TextStyle(
-                          fontSize: isSmallScreen ? 13 : 14,
+                          fontSize: isSmallScreen ? 16 : 18,
                           fontWeight: FontWeight.bold,
                           fontFamily: AppFonts.primaryFont,
                           color: done 
@@ -1385,7 +1354,7 @@ class _TodoPageState extends State<TodoPage> {
                 Text(
                   content,
                   style: TextStyle(
-                    fontSize: isSmallScreen ? 12 : 13,
+                    fontSize: isSmallScreen ? 15 : 16,
                     fontFamily: AppFonts.primaryFont,
                     color: Palette.black,
                   ),

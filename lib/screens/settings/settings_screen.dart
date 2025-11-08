@@ -16,7 +16,6 @@ import '../calendar/calendar_screen.dart';
 import '../todo/todo_page.dart';
 import '../counselor/counselor_selection_page.dart';
 import '../partner/connect_partner_screen.dart';
-import '../auth/login_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -402,13 +401,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               if (shouldLogout == true) {
                 try {
                   await _authService.logout();
-                  // 로그아웃 후 로그인 화면으로 이동
-                  if (mounted) {
-                    Navigator.of(context).pushAndRemoveUntil(
-                      MaterialPageRoute(builder: (context) => const LoginScreen()),
-                      (route) => false, // 모든 이전 라우트 제거
-                    );
-                  }
+                  // 로그아웃 후 AuthGate가 자동으로 StartScreen으로 이동시킴
+                  // 별도의 네비게이션 불필요
                 } catch (e) {
                   if (mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
