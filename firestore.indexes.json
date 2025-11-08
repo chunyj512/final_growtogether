@@ -46,6 +46,15 @@
   //     ]
   //   },
   // ]
-  "indexes": [],
+  "indexes": [
+    {
+      "collectionGroup": "routine_templates",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "ageMin", "order": "ASCENDING" },
+        { "fieldPath": "ageMax", "order": "ASCENDING" }
+      ]
+    }
+  ],
   "fieldOverrides": []
 }

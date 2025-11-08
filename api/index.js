@@ -326,36 +326,68 @@ exports.recommendRoutine = onRequest(
 - 추천 어휘: ${mergedGptHints.lexicon.join(', ')}
 `;
 
-      const prompt = `
+      // 시스템 메시지로 패키지 반영 강조
+      const systemMessage = selectedPackages.length > 0
+        ? `너는 육아 전문가야. 사용자가 선택한 패키지(${selectedPackages.join(', ')})의 철학과 특성을 반드시 반영해서 일정을 만들어야 해. 패키지의 예시 일정과 목표를 참고하고, 금기 사항은 절대 포함하지 마.`
+        : '너는 육아 전문가야. 아이의 나이와 상황에 맞는 일정을 만들어줘.';
+
+      // 프롬프트 간소화 및 패키지 정보 강조
+      const prompt = selectedPackages.length > 0
+        ? `[중요] 선택한 패키지: ${selectedPackages.join(', ')} - 이 패키지들의 철학과 특성을 반드시 반영해야 해!
+
+${packageSummaries}
+
+[기본 루틴 템플릿]
+${adaptedRoutineText}
+
+[요청]
+위 패키지 정보를 바탕으로 하루 루틴을 구성하세요.
+- 패키지의 철학과 목표를 반영한 활동을 포함하세요
+- 패키지의 예시 일정을 참고하세요
+- 금기 사항은 절대 포함하지 마세요
+${mergedGptHints.lexicon.length > 0 ? `- 팁에 "${mergedGptHints.lexicon.join(', ')}" 같은 어휘를 자연스럽게 사용하세요` : ''}
+- 각 활동에 대해 따뜻하고 실용적인 한 줄 팁을 추가하세요
+- JSON 배열로 time, activity, tip 필드만 출력하세요`
+        : `
 [정보]
 - 아이 나이: ${child.ageMonth}개월
 - 태그: ${child.activeTags?.join(', ') || '없음'}
-${selectedPackages.length > 0 ? `- 선택한 패키지: ${selectedPackages.join(', ')}` : ''}
-${packageSummaries}
 
-[적용된 루틴 (가중치 및 오버라이드 반영)]
+[기본 루틴]
 ${adaptedRoutineText}
 
-${selectedPackages.length > 0 ? gptHintsText : ''}
-
 [요청]
-위 정보를 바탕으로 하루 루틴을 구성하세요.
-${selectedPackages.length > 0 ? '선택한 패키지의 철학, 목표, 금기 사항을 반영하고, 패키지의 특성을 살린 활동을 포함하세요. ' : ''}아이의 나이와 태그를 고려하고, 맞벌이 가정의 특성(등원/하원 시간 등)도 반영하세요.
-${selectedPackages.length > 0 ? `작성 스타일을 "${mergedGptHints.style}"로 유지하고, "${mergedGptHints.lexicon.join(', ')}" 같은 어휘를 자연스럽게 사용하세요. ` : ''}
+위 정보를 바탕으로 하루 루틴을 구성하세요. 아이의 나이와 태그를 고려하고, 맞벌이 가정의 특성(등원/하원 시간 등)도 반영하세요.
 각 활동에 대해 따뜻하고 실용적인 한 줄 팁을 추가하세요.
 JSON 배열로 time, activity, tip 필드만 출력하세요.
 `;
 
+      // 디버깅: 프롬프트 길이 및 패키지 정보 확인
+      console.log(`📝 [recommendRoutine] 프롬프트 길이: ${prompt.length}자`);
+      console.log(`📝 [recommendRoutine] 패키지 요약 길이: ${packageSummaries.length}자`);
+      console.log(`📝 [recommendRoutine] 적용된 슬롯 수: ${adaptedSlots.length}개`);
+      if (selectedPackages.length > 0) {
+        console.log(`📝 [recommendRoutine] GPT 힌트: ${JSON.stringify(mergedGptHints)}`);
+        console.log(`📝 [recommendRoutine] 시스템 메시지: ${systemMessage}`);
+      }
+
       const gpt = await openai.chat.completions.create({
         model: 'gpt-4o-mini',
-        messages: [{role: 'user', content: prompt}],
+        messages: [
+          {role: 'system', content: systemMessage},
+          {role: 'user', content: prompt},
+        ],
         temperature: 0.7,
       });
 
       const text = gpt.choices[0].message.content;
+      console.log(`📝 [recommendRoutine] GPT 응답 길이: ${text.length}자`);
+      console.log(`📝 [recommendRoutine] GPT 응답 일부: ${text.substring(0, 200)}...`);
+      
       // JSON 파싱 (코드 블록 제거)
       const jsonMatch = text.match(/\[[\s\S]*\]/);
       const items = jsonMatch ? JSON.parse(jsonMatch[0]) : JSON.parse(text);
+      console.log(`✅ [recommendRoutine] 파싱된 아이템 수: ${items.length}개`);
 
       const recId = `${date}_${childId}`;
       await db.collection('routine_recommendations').doc(recId).set({

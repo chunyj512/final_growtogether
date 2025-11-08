@@ -8,10 +8,14 @@ class TodoProvider with ChangeNotifier {
   // 루틴 추천 아이템들 (TodoPage에서 사용)
   List<Map<String, dynamic>> _routineItems = [];
   
+  // 선택된 패키지 정보
+  List<String> _selectedPackages = [];
+  
   final RoutineRepo _routineRepo = RoutineRepo();
 
   List<Map<String, dynamic>> get todos => List.unmodifiable(_todos);
   List<Map<String, dynamic>> get routineItems => List.unmodifiable(_routineItems);
+  List<String> get selectedPackages => List.unmodifiable(_selectedPackages);
 
   // ✅ Map 구조로 todo 추가 (설명 데이터 포함 가능)
   void addTodo(Map<String, dynamic> todo) {
@@ -60,10 +64,14 @@ class TodoProvider with ChangeNotifier {
       
       if (data != null && data['items'] != null) {
         _routineItems = RoutineRepo.convertToTodoItems(data['items'] as List<dynamic>);
-        print('✅ [TodoProvider] 루틴 추천 로드 완료: ${_routineItems.length}개');
+        _selectedPackages = (data['selectedPackages'] as List<dynamic>?)
+            ?.map((e) => e.toString())
+            .toList() ?? [];
+        print('✅ [TodoProvider] 루틴 추천 로드 완료: ${_routineItems.length}개, 패키지: ${_selectedPackages.join(", ")}');
         notifyListeners();
       } else {
         _routineItems = [];
+        _selectedPackages = [];
         print('⚠️ [TodoProvider] 루틴 추천 데이터 없음');
         notifyListeners();
       }

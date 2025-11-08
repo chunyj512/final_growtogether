@@ -534,11 +534,68 @@ class _TodoPageState extends State<TodoPage> {
                 return parent == 'all' || parent == _selectedParent;
               }).toList();
 
+        // 패키지 ID를 한글 이름으로 변환
+        final packageIdToName = {
+          'montessori': '몬테소리 팩',
+          'attachment': '애착 육아 팩',
+          'autonomy': '자율 존중 팩',
+          'working_parent': '맞벌이 부모 팩',
+          'working_mom_dad': '워킹맘&대디 팩',
+          'grandparents': '조부모 돌봄 팩',
+          'picky_eating': '편식 해결 팩',
+          'separation_anxiety': '분리 불안 팩',
+          'development_delay': '발달 지연 케어 팩',
+        };
+        
+        final packageNames = todoProvider.selectedPackages
+            .map((id) => packageIdToName[id] ?? id)
+            .toList();
+
         return ListView.builder(
           padding: const EdgeInsets.symmetric(horizontal: 24),
-          itemCount: filteredItems.length,
+          itemCount: filteredItems.length + (packageNames.isNotEmpty ? 1 : 0),
           itemBuilder: (context, index) {
-            final item = filteredItems[index];
+            // 첫 번째 아이템이 패키지 헤더인 경우
+            if (index == 0 && packageNames.isNotEmpty) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12, top: 8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF4F2),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: Palette.mainRed.withOpacity(0.3),
+                      width: 1,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.auto_awesome,
+                        size: 18,
+                        color: Palette.mainRed,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${packageNames.join(" + ")}으로 생성된 일정',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: Palette.mainRed,
+                          fontFamily: AppFonts.primaryFont,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
+            
+            // 실제 아이템 인덱스 조정
+            final itemIndex = packageNames.isNotEmpty ? index - 1 : index;
+            final item = filteredItems[itemIndex];
+            
             return Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: GestureDetector(
