@@ -236,7 +236,7 @@ class TodoAiRepo {
         '계획에 대한 설명을 생성할 수 없습니다.';
   }
 
-  /// AI 루틴 추천 (recommendRoutineV2 Function 호출)
+  /// AI 루틴 추천 (recommendRoutine Function 호출 - V2 로직 통합)
   /// 
   /// 입력:
   /// - childId: 아이 ID
@@ -250,23 +250,23 @@ class TodoAiRepo {
     required String childId,
     required String date,
   }) async {
-    print('🔗 [recommendRoutine] 호출 시작 (V2)');
-    print('   URL: $_functionsBase/recommendRoutineV2');
+    print('🔗 [recommendRoutine] 호출 시작 (V2 로직 통합)');
+    print('   URL: $_functionsBase/recommendRoutine');
     print('   childId: $childId, date: $date');
 
     try {
       final resp = await _callApi(
-        '$_functionsBase/recommendRoutineV2',
+        '$_functionsBase/recommendRoutine',
         {'childId': childId, 'date': date},
       );
 
       final body = jsonDecode(resp.body) as Map<String, dynamic>;
-      print('✅ [recommendRoutine] 성공 (V2): recId=${body['recId']}, items=${body['items']?.length ?? 0}개');
+      print('✅ [recommendRoutine] 성공: recId=${body['recId']}, items=${body['items']?.length ?? 0}개');
       print('📦 [recommendRoutine] appliedPackages: ${body['appliedPackages']}');
       
       return body;
     } catch (e) {
-      print('❌ [recommendRoutine] 에러 (V2): $e');
+      print('❌ [recommendRoutine] 에러: $e');
       rethrow;
     }
   }

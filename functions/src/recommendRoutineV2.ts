@@ -116,20 +116,25 @@ export const recommendRoutineV2 = onRequest(
     res.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     res.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
-    if (req.method === 'OPTIONS') return res.status(204).send('');
+    if (req.method === 'OPTIONS') {
+      res.status(204).send('');
+      return;
+    }
 
     try {
-      const {childId, date, forceRegenerate, noRandom} = req.body;
+      const {childId, date, forceRegenerate: _forceRegenerate, noRandom} = req.body;
       
       if (!childId || !date) {
-        return res.status(400).json({error: 'childId and date are required'});
+        res.status(400).json({error: 'childId and date are required'});
+        return;
       }
 
       console.debug(`[recommendRoutineV2] 시작: childId=${childId}, date=${date}`);
 
       const cdoc = await db.collection('children').doc(childId).get();
       if (!cdoc.exists) {
-        return res.status(404).json({error: 'child not found'});
+        res.status(404).json({error: 'child not found'});
+        return;
       }
       const child = cdoc.data()!;
       console.debug(`[recommendRoutineV2] child 로드: ageMonth=${child.ageMonth}, sleepPattern=${child.sleepPattern}`);
@@ -153,7 +158,8 @@ export const recommendRoutineV2 = onRequest(
           .get();
         
         if (fallbackSnap.empty) {
-          return res.status(404).json({error: 'template not found'});
+          res.status(404).json({error: 'template not found'});
+          return;
         }
         
         base = fallbackSnap.docs[0].data();
@@ -217,7 +223,16 @@ export const recommendRoutineV2 = onRequest(
       
       console.debug(`[recommendRoutineV2] GPT 프롬프트 길이: ${prompt.length}자`);
 
-      const items = await callOpenAI(prompt, systemMessage, slots);
+      const items = await callOpenAI(
+        prompt,
+        systemMessage,
+        slots.map(s => ({
+          time: s.time || s.slot,
+          slot: s.slot,
+          activity: s.activity,
+          tags: s.tags,
+        }))
+      );
       console.debug(`[recommendRoutineV2] GPT 응답: ${items.length}개 아이템`);
 
       items.sort((a, b) => {
@@ -238,14 +253,14 @@ export const recommendRoutineV2 = onRequest(
 
       console.debug(`[recommendRoutineV2] 저장 완료: ${recId}`);
 
-      return res.json({
+      res.json({
         recId,
         appliedPackages: pkgIds,
         items,
       });
     } catch (error: any) {
       console.error('[recommendRoutineV2] 에러:', error);
-      return res.status(500).json({error: error.message});
+      res.status(500).json({error: error.message});
     }
   }
 );

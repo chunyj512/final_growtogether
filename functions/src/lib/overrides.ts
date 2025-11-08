@@ -2,7 +2,7 @@
  * 오버라이드 및 동적 규칙 적용
  */
 
-import {timeToMin, timeInRange} from './time';
+import {timeToMin} from './time';
 
 export interface Slot {
   slot?: string;
@@ -54,11 +54,22 @@ export function applyOverrides(
     const {when, action, item} = override;
     if (!when || !item) continue;
 
+    // when.time 조건: 해당 시간 범위에 기존 슬롯이 있는지 확인
     if (when.time) {
-      const itemTime = item.time || '12:00';
-      if (!timeInRange(itemTime, when.time)) continue;
+      const [startTime, endTime] = when.time.split('~').map(s => s.trim());
+      if (startTime && endTime) {
+        const startMin = timeToMin(startTime);
+        const endMin = timeToMin(endTime);
+        const hasSlotInRange = result.some((s) => {
+          const sTime = s.slot || s.time || '12:00';
+          const sMin = timeToMin(sTime);
+          return sMin >= startMin && sMin <= endMin;
+        });
+        if (!hasSlotInRange) continue;
+      }
     }
 
+    // when.ifTagsAny 조건: 해당 태그를 가진 슬롯이 있는지 확인
     if (when.ifTagsAny && when.ifTagsAny.length > 0) {
       const slotHasTag = result.some((s) =>
         (s.tags || []).some((t) => when.ifTagsAny!.includes(t))
@@ -67,10 +78,10 @@ export function applyOverrides(
     }
 
     if (action === 'replace_or_insert') {
-      const [startTime, endTime] = (when.time || '').split('~');
+      const [startTime, endTime] = (when.time || '').split('~').map(s => s.trim());
       if (startTime && endTime) {
-        const startMin = timeToMin(startTime.trim());
-        const endMin = timeToMin(endTime.trim());
+        const startMin = timeToMin(startTime);
+        const endMin = timeToMin(endTime);
         
         const idx = result.findIndex((s) => {
           const sTime = s.slot || s.time || '12:00';

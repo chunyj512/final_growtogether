@@ -21,7 +21,7 @@ function getApiKey(): string {
 export async function callOpenAI(
   prompt: string,
   systemMessage: string,
-  fallbackSlots: Array<{time: string; activity: string; tags?: string[]}>
+  fallbackSlots: Array<{time?: string; slot?: string; activity: string; tags?: string[]}>
 ): Promise<Array<{time: string; activity: string; tip: string}>> {
   const openai = new OpenAI({apiKey: getApiKey()});
 
