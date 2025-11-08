@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../theme/palette.dart';
 import '../theme/fonts.dart';
+import '../repos/routine_repo.dart';
 import '../utils/page_transitions.dart';
 import 'diary_additional_input_screen.dart';
 
@@ -13,57 +15,88 @@ class DiaryActivitySelectionScreen extends StatefulWidget {
 
 class _DiaryActivitySelectionScreenState extends State<DiaryActivitySelectionScreen> {
   final Set<int> _selectedActivities = {};
+  final RoutineRepo _routineRepo = RoutineRepo();
+  
+  bool _isLoading = true;
+  String? _errorMessage;
+  List<Map<String, dynamic>> _activities = [];
 
-  final List<Map<String, dynamic>> _activities = [
-    {
-      'time': '07:00',
-      'title': '기상 & 기저귀 갈기',
-      'description': '아이가 깼어요 😊 기저귀를 갈아주세요.',
-      'hashtags': ['#기본 루틴'],
-    },
-    {
-      'time': '07:30',
-      'title': '아침 이유식',
-      'description': '햇볕을 쬐면 비타민 D 합성에 좋아요.',
-      'hashtags': ['#기본 루틴'],
-    },
-    {
-      'time': '09:00',
-      'title': '놀이 & 탐색',
-      'description': '블록 쌓기로 소근육 발달을 도와요.',
-      'hashtags': ['#발달 자극'],
-    },
-    {
-      'time': '12:00',
-      'title': '점심 식사',
-      'description': '함께 식사하며 교감 시간을 가져요.',
-      'hashtags': ['#기본 루틴'],
-    },
-    {
-      'time': '13:00',
-      'title': '낮잠',
-      'description': '충분한 휴식이 성장에 중요해요.',
-      'hashtags': ['#기본 루틴'],
-    },
-    {
-      'time': '15:00',
-      'title': '산책',
-      'description': '자연을 관찰하며 감각을 자극해요.',
-      'hashtags': ['#발달 자극'],
-    },
-    {
-      'time': '18:00',
-      'title': '저녁 식사',
-      'description': '가족과 함께하는 따뜻한 시간이에요.',
-      'hashtags': ['#기본 루틴'],
-    },
-    {
-      'time': '19:30',
-      'title': '책 읽기',
-      'description': '언어 발달과 정서 안정에 도움이 돼요.',
-      'hashtags': ['#발달 자극'],
-    },
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _loadTodayRoutine();
+  }
+
+  /// 오늘 생성된 루틴 추천 데이터 로드
+  Future<void> _loadTodayRoutine() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      // TODO: 실제 childId를 가져와야 함 (현재는 테스트용)
+      const childId = 'test_child';
+      final date = DateFormat('yyyy-MM-dd').format(DateTime.now());
+
+      print('📖 [DiaryActivitySelectionScreen] 오늘 루틴 추천 로드 시작');
+      print('   childId: $childId, date: $date');
+
+      final routineData = await _routineRepo.getRoutineRecommendation(
+        childId: childId,
+        date: date,
+      );
+
+      if (routineData == null || routineData['items'] == null) {
+        throw Exception('오늘 생성된 일정이 없습니다. 먼저 루틴을 생성해주세요.');
+      }
+
+      final items = routineData['items'] as List<dynamic>;
+      print('✅ [DiaryActivitySelectionScreen] 루틴 추천 로드 성공: ${items.length}개');
+
+      // 루틴 추천 데이터를 활동 선택 화면 형식으로 변환
+      _activities = items.map((item) {
+        final time = (item['time'] ?? '').toString();
+        final activity = (item['activity'] ?? '').toString();
+        final tip = (item['tip'] ?? '').toString();
+
+        // 활동 타입에 따라 태그 결정
+        List<String> hashtags = [];
+        if (activity.contains('식사') || activity.contains('밥') || activity.contains('이유식')) {
+          hashtags = ['#기본 루틴'];
+        } else if (activity.contains('놀이') || activity.contains('산책') || activity.contains('탐색')) {
+          hashtags = ['#발달 자극'];
+        } else if (activity.contains('낮잠') || activity.contains('취침') || activity.contains('잠')) {
+          hashtags = ['#기본 루틴'];
+        } else if (activity.contains('책') || activity.contains('읽기')) {
+          hashtags = ['#발달 자극'];
+        } else {
+          hashtags = ['#기본 루틴'];
+        }
+
+        return {
+          'time': time,
+          'title': activity,
+          'description': tip.isNotEmpty ? tip : activity,
+          'hashtags': hashtags,
+        };
+      }).toList();
+
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      print('❌ [DiaryActivitySelectionScreen] 루틴 추천 로드 실패: $e');
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _errorMessage = e.toString().replaceAll('Exception: ', '');
+        });
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -115,28 +148,119 @@ class _DiaryActivitySelectionScreenState extends State<DiaryActivitySelectionScr
             ),
           ),
           Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              itemCount: _activities.length,
-              itemBuilder: (context, index) {
-                final activity = _activities[index];
-                final isSelected = _selectedActivities.contains(index);
-                
-                return _buildActivityCard(
-                  activity: activity,
-                  isSelected: isSelected,
-                  onTap: () {
-                    setState(() {
-                      if (isSelected) {
-                        _selectedActivities.remove(index);
-                      } else {
-                        _selectedActivities.add(index);
-                      }
-                    });
-                  },
-                );
-              },
-            ),
+            child: _isLoading
+                ? const Center(
+                    child: CircularProgressIndicator(
+                      valueColor: AlwaysStoppedAnimation<Color>(Palette.mainRed),
+                    ),
+                  )
+                : _errorMessage != null
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24.0),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.error_outline,
+                                size: 48,
+                                color: Colors.red[300],
+                              ),
+                              const SizedBox(height: 16),
+                              Text(
+                                _errorMessage!,
+                                style: TextStyle(
+                                  fontFamily: AppFonts.primaryFont,
+                                  fontSize: 14,
+                                  color: Palette.greyText,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 24),
+                              ElevatedButton(
+                                onPressed: _loadTodayRoutine,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Palette.mainRed,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 24,
+                                    vertical: 12,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                child: Text(
+                                  '다시 시도',
+                                  style: TextStyle(
+                                    fontFamily: AppFonts.primaryFont,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : _activities.isEmpty
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24.0),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    Icons.calendar_today_outlined,
+                                    size: 48,
+                                    color: Palette.greyText,
+                                  ),
+                                  const SizedBox(height: 16),
+                                  Text(
+                                    '오늘 생성된 일정이 없습니다.',
+                                    style: TextStyle(
+                                      fontFamily: AppFonts.primaryFont,
+                                      fontSize: 14,
+                                      color: Palette.greyText,
+                                    ),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    '먼저 루틴을 생성해주세요.',
+                                    style: TextStyle(
+                                      fontFamily: AppFonts.primaryFont,
+                                      fontSize: 12,
+                                      color: Palette.greyText,
+                                    ),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        : ListView.builder(
+                            padding: const EdgeInsets.symmetric(horizontal: 24),
+                            itemCount: _activities.length,
+                            itemBuilder: (context, index) {
+                              final activity = _activities[index];
+                              final isSelected = _selectedActivities.contains(index);
+                              
+                              return _buildActivityCard(
+                                activity: activity,
+                                isSelected: isSelected,
+                                onTap: () {
+                                  setState(() {
+                                    if (isSelected) {
+                                      _selectedActivities.remove(index);
+                                    } else {
+                                      _selectedActivities.add(index);
+                                    }
+                                  });
+                                },
+                              );
+                            },
+                          ),
           ),
           // 다음 버튼
           Container(
