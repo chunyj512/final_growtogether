@@ -71,7 +71,7 @@ export const recommendRoutineV2 = onRequest(
       let template: TemplateV2 | null = null;
       
       console.debug(`[recommendRoutineV2] 템플릿 검색 시작: rhythmType=${rhythm}, age=${age}`);
-      
+
       // 나이가 36개월을 초과하면 36개월로 제한 (최대 템플릿 범위)
       const searchAge = Math.min(age, 36);
       
@@ -104,8 +104,8 @@ export const recommendRoutineV2 = onRequest(
         if (!fallbackSnap.empty) {
           template = fallbackSnap.docs[0].data() as TemplateV2;
           assertTemplateV2(template);
-          console.debug(`[recommendRoutineV2] 기본 템플릿 사용: ${fallbackSnap.docs[0].id}`);
-        } else {
+        console.debug(`[recommendRoutineV2] 기본 템플릿 사용: ${fallbackSnap.docs[0].id}`);
+      } else {
           // 최종 Fallback: 31-36개월 템플릿 사용 (가장 큰 연령대)
           console.debug(`[recommendRoutineV2] 최종 Fallback: 31-36개월 템플릿 검색`);
           const finalFallback = await db

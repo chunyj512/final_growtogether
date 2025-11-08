@@ -97,6 +97,7 @@ class RoutineRepo {
         'time': time,
         'title': activity,
         'content': tip.isNotEmpty ? tip : activity,
+        'tip': tip, // tip 필드 추가
         'hashtags': <String>[], // 필요시 태그 추가 가능
         'parent': 'all', // 기본값
         'icon': icon,

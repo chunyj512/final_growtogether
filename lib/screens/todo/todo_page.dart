@@ -656,6 +656,8 @@ class _TodoPageState extends State<TodoPage> {
 
     final title = item['title'] as String? ?? '';
     final time = item['time'] as String? ?? '';
+    final tip = item['tip'] as String? ?? item['content'] as String?;
+    final isPackageActivity = item['isPackageActivity'] as bool? ?? false;
     final currentDone = item['done'] as bool? ?? false;
     final newDone = !currentDone;
 
@@ -664,8 +666,13 @@ class _TodoPageState extends State<TodoPage> {
       TodoCompletionPopup.show(
         context,
         title: title,
+        tip: tip,
+        isPackageActivity: isPackageActivity,
         onConfirm: () async {
           await _updateRoutineCompletion(item, itemIndex, newDone, time);
+        },
+        onCancel: () {
+          // 취소 시 아무것도 하지 않음
         },
       );
     } else {
@@ -1115,7 +1122,7 @@ class _TodoPageState extends State<TodoPage> {
           child: Container(
             decoration: BoxDecoration(
               color: done 
-                  ? const Color(0xFFFFF0F0) // 완료한 일은 핑크색 배경
+                  ? Palette.mainRed.withOpacity(0.1) // 완료한 일은 연한 빨간색 배경 (색 채움)
                   : isPackageActivity
                       ? const Color(0xFFFFF4F2) // 패키지 활동은 분홍색 배경
                       : color,
@@ -1125,7 +1132,12 @@ class _TodoPageState extends State<TodoPage> {
                       color: Palette.mainRed,
                       width: 2,
                     )
-                  : null, // 팩으로 추가된 것은 테두리 표시
+                  : done
+                      ? Border.all(
+                          color: Palette.mainRed.withOpacity(0.3),
+                          width: 1.5,
+                        )
+                  : null, // 완료된 일정은 테두리 추가
             ),
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -1161,10 +1173,10 @@ class _TodoPageState extends State<TodoPage> {
                           fontSize: 14,
                           fontWeight: FontWeight.bold,
                           fontFamily: AppFonts.primaryFont,
-                          color: done ? Palette.greyText : Palette.black,
-                          decoration: done 
-                              ? TextDecoration.lineThrough 
-                              : TextDecoration.none,
+                          color: done 
+                              ? Palette.mainRed.withOpacity(0.7) // 완료 시 빨간색 계열로 변경
+                              : Palette.black,
+                          // 완료 시 취소선 제거, 색상만 변경
                         ),
                       ),
                     ),

@@ -23,8 +23,8 @@ export function applyOverrides(slots: Slot[], overrides: PackageOverride[]) {
     if (usedActivities.has(item.activity)) {
       console.debug(`[applyOverrides] 중복 활동 스킵: ${item.activity}`);
       continue;
-    }
-    
+}
+
     // 기존 슬롯에 매칭되는지 확인
     let matched = false;
     for (const slot of slots) {
@@ -47,7 +47,7 @@ export function applyOverrides(slots: Slot[], overrides: PackageOverride[]) {
             slot.tip = item.tip;
             slot.__source = 'package';
             usedActivities.add(item.activity);
-          }
+}
         }
         break; // 한 슬롯에만 적용
       }
@@ -113,7 +113,7 @@ export function fillFallbacks(
           filled = true;
           filledCount++;
           break;
-        }
+    }
       }
     }
     
