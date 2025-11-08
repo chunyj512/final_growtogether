@@ -81,17 +81,11 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
     }
   }
 
-  /// 아이 정보를 텍스트로 포맷팅
+  /// 아이 정보를 텍스트로 포맷팅 (개인정보 보호를 위해 이름은 제외)
   String _formatChildInfo() {
     if (_childInfo == null) return '';
     
     final List<String> infoParts = [];
-    
-    // 이름
-    final name = _childInfo!['name'] as String?;
-    if (name != null && name.isNotEmpty) {
-      infoParts.add('이름: $name');
-    }
     
     // 나이 (개월)
     final ageMonth = _childInfo!['ageMonth'] as int?;
