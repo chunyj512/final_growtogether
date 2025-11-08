@@ -7,6 +7,8 @@ exports.timeToMin = timeToMin;
 exports.minToTime = minToTime;
 exports.timeInRange = timeInRange;
 exports.timeToZone = timeToZone;
+exports.toMinutes = toMinutes;
+exports.within = within;
 /**
  * 시간 문자열(HH:mm)을 분 단위로 변환
  */
@@ -44,5 +46,17 @@ function timeToZone(time) {
     if (hour >= 12 && hour < 18)
         return 'afternoon';
     return 'evening';
+}
+// Template → Tag Pool 구조용 새로운 함수들
+function toMinutes(t) {
+    const [h, m] = t.split(':').map(Number);
+    return h * 60 + m;
+}
+function within(time, range) {
+    const [start, end] = range.split('~');
+    const x = toMinutes(time);
+    const s = toMinutes(start);
+    const e = toMinutes(end);
+    return x >= s && x <= e;
 }
 //# sourceMappingURL=time.js.map

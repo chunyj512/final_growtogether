@@ -1,80 +1,50 @@
 "use strict";
 /**
- * 오버라이드 및 동적 규칙 적용
+ * 오버라이드 및 동적 규칙 적용 (Template → Tag Pool 구조)
  */
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.applyOverrides = applyOverrides;
-exports.applyDynamicRules = applyDynamicRules;
-const time_1 = require("./time");
-function applyOverrides(slots, overrides, context) {
-    if (!overrides || overrides.length === 0) {
-        return sortSlotsByTime(slots);
-    }
-    const result = slots.map((s) => ({
-        ...s,
-        tags: s.tags || [],
-        __source: s.__source || 'template',
-    }));
-    const inserted = new Set();
-    for (const override of overrides) {
-        const { when, action, item } = override;
-        if (!when || !item)
-            continue;
-        if (when.time) {
-            const itemTime = item.time || '12:00';
-            if (!(0, time_1.timeInRange)(itemTime, when.time))
-                continue;
-        }
-        if (when.ifTagsAny && when.ifTagsAny.length > 0) {
-            const slotHasTag = result.some((s) => (s.tags || []).some((t) => when.ifTagsAny.includes(t)));
-            if (!slotHasTag)
-                continue;
-        }
-        if (action === 'replace_or_insert') {
-            const [startTime, endTime] = (when.time || '').split('~');
-            if (startTime && endTime) {
-                const startMin = (0, time_1.timeToMin)(startTime.trim());
-                const endMin = (0, time_1.timeToMin)(endTime.trim());
-                const idx = result.findIndex((s) => {
-                    const sTime = s.slot || s.time || '12:00';
-                    const sMin = (0, time_1.timeToMin)(sTime);
-                    return sMin >= startMin && sMin <= endMin;
-                });
-                if (idx >= 0) {
-                    result[idx] = { ...item, tags: item.tags || [], __source: 'package' };
+exports.fillFallbacks = fillFallbacks;
+const time_js_1 = require("./time.js");
+function applyOverrides(slots, overrides) {
+    for (const ov of overrides) {
+        const { when, item, action } = ov;
+        for (const slot of slots) {
+            const timeOk = when.time ? (0, time_js_1.within)(slot.time, when.time) : true;
+            const tagOk = when.ifTagsAny ? when.ifTagsAny.some(t => slot.tags.includes(t)) : true;
+            if (timeOk && tagOk) {
+                if (action === 'replace_or_insert') {
+                    slot.activity = item.activity;
+                    slot.tags = item.tags;
+                    slot.tip = item.tip;
+                    slot.__source = 'package';
                 }
-                else if (!inserted.has(item.time)) {
-                    result.push({ ...item, tags: item.tags || [], __source: 'package' });
-                    inserted.add(item.time);
+                else if (action === 'insert') {
+                    if (!slot.activity) {
+                        slot.activity = item.activity;
+                        slot.tags = item.tags;
+                        slot.tip = item.tip;
+                        slot.__source = 'package';
+                    }
                 }
             }
         }
-        else if (action === 'insert' && !inserted.has(item.time)) {
-            result.push({ ...item, tags: item.tags || [], __source: 'package' });
-            inserted.add(item.time);
+    }
+}
+function fillFallbacks(slots, fallbackActivities) {
+    for (const slot of slots) {
+        if (slot.activity)
+            continue;
+        for (const tag of slot.tags) {
+            const list = fallbackActivities[tag];
+            if (list && list.length) {
+                const pick = list[Math.floor(Math.random() * list.length)];
+                slot.activity = pick.activity;
+                slot.tip = pick.tip;
+                slot.__source = 'template';
+                break;
+            }
         }
     }
-    return result.sort((a, b) => {
-        const aPriority = a.__source === 'package' ? 0 : 1;
-        const bPriority = b.__source === 'package' ? 0 : 1;
-        if (aPriority !== bPriority)
-            return aPriority - bPriority;
-        const aTime = a.slot || a.time || '00:00';
-        const bTime = b.slot || b.time || '00:00';
-        return (0, time_1.timeToMin)(aTime) - (0, time_1.timeToMin)(bTime);
-    });
-}
-function applyDynamicRules(slots, rules, context) {
-    if (!rules || rules.length === 0)
-        return slots;
-    console.debug(`[applyDynamicRules] ${rules.length}개 규칙 적용 (골격만)`);
-    return slots;
-}
-function sortSlotsByTime(slots) {
-    return slots.sort((a, b) => {
-        const aTime = a.slot || a.time || '00:00';
-        const bTime = b.slot || b.time || '00:00';
-        return (0, time_1.timeToMin)(aTime) - (0, time_1.timeToMin)(bTime);
-    });
 }
 //# sourceMappingURL=overrides.js.map

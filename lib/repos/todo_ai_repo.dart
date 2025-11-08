@@ -236,7 +236,7 @@ class TodoAiRepo {
         '계획에 대한 설명을 생성할 수 없습니다.';
   }
 
-  /// AI 루틴 추천 (recommendRoutine Function 호출 - V2 로직 통합)
+  /// AI 루틴 추천 (recommendRoutineV2 Function 호출)
   /// 
   /// 입력:
   /// - childId: 아이 ID
@@ -250,14 +250,14 @@ class TodoAiRepo {
     required String childId,
     required String date,
   }) async {
-    print('🔗 [recommendRoutine] 호출 시작 (V2 로직 통합)');
-    print('   URL: $_functionsBase/recommendRoutine');
+    print('🔗 [recommendRoutine] 호출 시작 (V2 Cloud Function)');
+    print('   URL: $_functionsBase/recommendRoutineV2');
     print('   childId: $childId, date: $date');
 
     try {
       final resp = await _callApi(
-        '$_functionsBase/recommendRoutine',
-        {'childId': childId, 'date': date},
+        '$_functionsBase/recommendRoutineV2',
+        {'childId': childId, 'date': date, 'forceRegenerate': true, 'noRandom': false},
       );
 
       final body = jsonDecode(resp.body) as Map<String, dynamic>;

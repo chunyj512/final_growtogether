@@ -54,6 +54,32 @@
         { "fieldPath": "ageMin", "order": "ASCENDING" },
         { "fieldPath": "ageMax", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "routine_templates",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "rhythmType", "order": "ASCENDING" },
+        { "fieldPath": "ageMax", "order": "ASCENDING" },
+        { "fieldPath": "ageMin", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "routine_templates_v2",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "ageMin", "order": "ASCENDING" },
+        { "fieldPath": "ageMax", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "routine_templates_v2",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "rhythmType", "order": "ASCENDING" },
+        { "fieldPath": "ageMax", "order": "ASCENDING" },
+        { "fieldPath": "ageMin", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []
