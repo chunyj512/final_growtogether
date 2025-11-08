@@ -27,15 +27,29 @@ class AuthService {
     DateTime? dday,
   }) async {
     try {
+      print('Firebase Auth 회원가입 시작: $email');
+      
+      // Firebase Auth 인스턴스 확인
+      try {
+        final authCheck = FirebaseAuth.instance;
+        print('Firebase Auth 인스턴스 확인: ${authCheck.app.name}');
+      } catch (e) {
+        print('⚠️ Firebase Auth 인스턴스 확인 실패: $e');
+        return 'Firebase Auth가 초기화되지 않았습니다.';
+      }
+      
       final cred = await _auth.createUserWithEmailAndPassword(
         email: email,
         password: password,
       );
       final uid = cred.user!.uid;
+      print('Firebase Auth 회원가입 성공, UID: $uid');
 
       final code = _generateInviteCode();
+      print('생성된 초대코드: $code');
 
       // users/{uid}
+      print('Firestore users 문서 생성 시작');
       await _db.collection('users').doc(uid).set({
         'name': name,
         'email': email,
@@ -46,17 +60,30 @@ class AuthService {
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
       });
+      print('Firestore users 문서 생성 완료');
 
       // codes/{code} -> { uid }
+      print('Firestore codes 문서 생성 시작');
       await _db.collection('codes').doc(code).set({'uid': uid});
+      print('Firestore codes 문서 생성 완료');
 
+      print('회원가입 전체 프로세스 완료');
       return null;
     } on FirebaseAuthException catch (e) {
+      print('FirebaseAuthException: ${e.code} - ${e.message}');
+      if (e.code == 'configuration-not-found') {
+        return 'Firebase Authentication이 활성화되지 않았습니다. Firebase 콘솔에서 Authentication을 활성화하고 Email/Password 인증 방법을 활성화해주세요.';
+      }
       if (e.code == 'email-already-in-use') return '이미 사용 중인 이메일입니다.';
       if (e.code == 'invalid-email') return '유효하지 않은 이메일 형식입니다.';
       if (e.code == 'weak-password') return '비밀번호가 너무 약합니다.';
       return '회원가입 실패: ${e.message}';
-    } catch (e) {
+    } on FirebaseException catch (e) {
+      print('FirebaseException: ${e.code} - ${e.message}');
+      return 'Firestore 오류: ${e.message}';
+    } catch (e, stackTrace) {
+      print('예외 발생: $e');
+      print('스택 트레이스: $stackTrace');
       return '알 수 없는 오류가 발생했습니다: $e';
     }
 

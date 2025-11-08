@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart'; // kIsWeb
 import 'package:provider/provider.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 // Providers
@@ -51,9 +52,29 @@ Future<void> main() async {
   };
 
   // 1) Firebase 초기화 (web 포함)
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  try {
+    print('Firebase 초기화 시작...');
+    print('현재 플랫폼: ${kIsWeb ? "웹" : "네이티브"}');
+    final options = DefaultFirebaseOptions.currentPlatform;
+    print('Firebase 옵션: ${options.projectId}');
+    await Firebase.initializeApp(
+      options: options,
+    );
+    print('Firebase 초기화 성공');
+    
+    // Firebase Auth 사용 가능 여부 확인
+    try {
+      final auth = FirebaseAuth.instance;
+      print('Firebase Auth 인스턴스 생성 성공');
+      print('현재 사용자: ${auth.currentUser?.email ?? "없음"}');
+    } catch (e) {
+      print('⚠️ Firebase Auth 사용 불가: $e');
+    }
+  } catch (e, stackTrace) {
+    print('🔥 Firebase 초기화 실패: $e');
+    print('스택 트레이스: $stackTrace');
+    rethrow;
+  }
 
   // 2) Intl (ko_KR 로케일)
   await initializeDateFormatting('ko_KR', null);

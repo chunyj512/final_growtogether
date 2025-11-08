@@ -205,6 +205,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
     });
 
     try {
+      print('회원가입 시작: ${emailController.text.trim()}');
       final error = await _authService.signUp(
         name: nameController.text.trim(),
         email: emailController.text.trim(),
@@ -215,13 +216,20 @@ class _SignUpScreenState extends State<SignUpScreen> {
       if (!mounted) return;
 
       if (error != null) {
+        print('회원가입 에러: $error');
         _showError(error);
       } else {
+        print('회원가입 성공');
         // 회원가입 성공 - AuthGate가 자동으로 HomePage로 이동시킴
-        // Navigator.pop을 사용하면 AuthGate가 인증 상태 변경을 감지하여 자동으로 화면 전환
-        Navigator.of(context).pop();
+        // 잠시 대기 후 화면 닫기 (AuthGate가 인증 상태 변경을 감지할 시간 확보)
+        await Future.delayed(const Duration(milliseconds: 500));
+        if (mounted) {
+          Navigator.of(context).pop();
+        }
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
+      print('회원가입 예외 발생: $e');
+      print('스택 트레이스: $stackTrace');
       if (!mounted) return;
       _showError('알 수 없는 오류가 발생했습니다: $e');
     } finally {
