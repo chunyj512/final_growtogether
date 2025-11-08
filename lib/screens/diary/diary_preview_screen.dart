@@ -256,21 +256,6 @@ class _DiaryPreviewScreenState extends State<DiaryPreviewScreen> {
               ),
             ),
             const SizedBox(height: 24),
-            // 일러스트 카드 (가로 스크롤)
-            SizedBox(
-              height: 150,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: [
-                  _buildIllustrationCard('🌅', '아침 기상'),
-                  const SizedBox(width: 12),
-                  _buildIllustrationCard('🍽️', '식사 시간'),
-                  const SizedBox(width: 12),
-                  _buildIllustrationCard('🧩', '블록 놀이'),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
             // 오늘의 일기
             _buildSection(
               icon: Icons.lightbulb_outline,
@@ -391,31 +376,6 @@ class _DiaryPreviewScreenState extends State<DiaryPreviewScreen> {
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildIllustrationCard(String emoji, String label) {
-    return Container(
-      width: 120,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(emoji, style: const TextStyle(fontSize: 48)),
-          const SizedBox(height: 8),
-          Text(
-            label,
-            style: TextStyle(
-              fontFamily: AppFonts.primaryFont,
-              fontSize: 12,
-              color: Palette.black,
-            ),
-          ),
-        ],
       ),
     );
   }
