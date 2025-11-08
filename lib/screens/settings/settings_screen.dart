@@ -231,37 +231,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           if (index == 4) return; // 현재 화면
           
           if (index == 0) {
-            Navigator.pushReplacement(
-              context,
-              SlidePageRoute(
-                page: const CalendarScreen(),
-                direction: SlideDirection.right,
-              ),
-            );
+            AppNavigator.replaceWith(context, const CalendarScreen());
           } else if (index == 1) {
-            Navigator.pushReplacement(
-              context,
-              SlidePageRoute(
-                page: const TodoPage(),
-                direction: SlideDirection.right,
-              ),
-            );
+            AppNavigator.replaceWith(context, const TodoPage());
           } else if (index == 2) {
-            Navigator.pushReplacement(
-              context,
-              SlidePageRoute(
-                page: const HomePage(),
-                direction: SlideDirection.right,
-              ),
-            );
+            AppNavigator.replaceWith(context, const HomePage());
           } else if (index == 3) {
-            Navigator.pushReplacement(
-              context,
-              SlidePageRoute(
-                page: const CounselorSelectionPage(),
-                direction: SlideDirection.right,
-              ),
-            );
+            AppNavigator.replaceWith(context, const CounselorSelectionPage());
           }
         },
         items: const [
@@ -1213,7 +1189,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
         ],
-      ),
+              ),
         );
       },
     );

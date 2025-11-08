@@ -167,37 +167,13 @@ class CounselorSelectionPage extends StatelessWidget {
           if (index == 3) return; // 현재 화면
           
           if (index == 0) {
-            Navigator.pushReplacement(
-              context,
-              SlidePageRoute(
-                page: const CalendarScreen(),
-                direction: SlideDirection.right,
-              ),
-            );
+            AppNavigator.replaceWith(context, const CalendarScreen());
           } else if (index == 1) {
-            Navigator.pushReplacement(
-              context,
-              SlidePageRoute(
-                page: const TodoPage(),
-                direction: SlideDirection.right,
-              ),
-            );
+            AppNavigator.replaceWith(context, const TodoPage());
           } else if (index == 2) {
-            Navigator.pushReplacement(
-              context,
-              SlidePageRoute(
-                page: const HomePage(),
-                direction: SlideDirection.right,
-              ),
-            );
+            AppNavigator.replaceWith(context, const HomePage());
           } else if (index == 4) {
-            Navigator.pushReplacement(
-              context,
-              SlidePageRoute(
-                page: const SettingsScreen(),
-                direction: SlideDirection.left,
-              ),
-            );
+            AppNavigator.replaceWith(context, const SettingsScreen());
           }
         },
         items: const [

@@ -183,40 +183,16 @@ class _CalendarScreenState extends State<CalendarScreen> {
           
           if (index == 1) {
             // 체크 (To-do)
-            Navigator.pushReplacement(
-              context,
-              SlidePageRoute(
-                page: const TodoPage(),
-                direction: SlideDirection.left,
-              ),
-            );
+            AppNavigator.replaceWith(context, const TodoPage());
           } else if (index == 2) {
             // 홈
-            Navigator.pushReplacement(
-              context,
-              SlidePageRoute(
-                page: const HomePage(),
-                direction: SlideDirection.left,
-              ),
-            );
+            AppNavigator.replaceWith(context, const HomePage());
           } else if (index == 3) {
             // 검색 (AI 상담창)
-            Navigator.pushReplacement(
-              context,
-              SlidePageRoute(
-                page: const CounselorSelectionPage(),
-                direction: SlideDirection.left,
-              ),
-            );
+            AppNavigator.replaceWith(context, const CounselorSelectionPage());
           } else if (index == 4) {
             // 설정
-            Navigator.pushReplacement(
-              context,
-              SlidePageRoute(
-                page: const SettingsScreen(),
-                direction: SlideDirection.left,
-              ),
-            );
+            AppNavigator.replaceWith(context, const SettingsScreen());
           }
         },
         items: const [

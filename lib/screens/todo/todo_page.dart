@@ -472,37 +472,13 @@ class _TodoPageState extends State<TodoPage> {
           if (index == 1) return; // 현재 화면
           
           if (index == 0) {
-            Navigator.pushReplacement(
-              context,
-              SlidePageRoute(
-                page: const CalendarScreen(),
-                direction: SlideDirection.right,
-              ),
-            );
+            AppNavigator.replaceWith(context, const CalendarScreen());
           } else if (index == 2) {
-            Navigator.pushReplacement(
-              context,
-              SlidePageRoute(
-                page: const HomePage(),
-                direction: SlideDirection.left,
-              ),
-            );
+            AppNavigator.replaceWith(context, const HomePage());
           } else if (index == 3) {
-            Navigator.pushReplacement(
-              context,
-              SlidePageRoute(
-                page: const CounselorSelectionPage(),
-                direction: SlideDirection.left,
-              ),
-            );
+            AppNavigator.replaceWith(context, const CounselorSelectionPage());
           } else if (index == 4) {
-            Navigator.pushReplacement(
-              context,
-              SlidePageRoute(
-                page: const SettingsScreen(),
-                direction: SlideDirection.left,
-              ),
-            );
+            AppNavigator.replaceWith(context, const SettingsScreen());
           }
         },
         items: const [

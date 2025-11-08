@@ -194,27 +194,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void _onItemTapped(int index) {
     if (index == _currentIndex) return; // 같은 탭이면 무시
     
-    // 왼쪽으로 이동하는 경우 (인덱스가 작아질 때)
-    final isMovingLeft = index < _currentIndex;
-    
     if (index == 0) {
       // 캘린더 아이콘 클릭 시
-      Navigator.pushReplacement(
-        context,
-        SlidePageRoute(
-          page: const CalendarScreen(),
-          direction: isMovingLeft ? SlideDirection.right : SlideDirection.left,
-        ),
-      );
+      AppNavigator.replaceWith(context, const CalendarScreen());
     } else if (index == 1) {
       // 체크 아이콘 (To-do 페이지) 클릭 시
-      Navigator.pushReplacement(
-        context,
-        SlidePageRoute(
-          page: const TodoPage(),
-          direction: isMovingLeft ? SlideDirection.right : SlideDirection.left,
-        ),
-      );
+      AppNavigator.replaceWith(context, const TodoPage());
     } else if (index == 2) {
       // 홈은 현재 화면이므로 아무것도 안 함
       setState(() {
@@ -222,22 +207,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       });
     } else if (index == 3) {
       // 검색 아이콘 (AI 상담창) 클릭 시
-      Navigator.pushReplacement(
-        context,
-        SlidePageRoute(
-          page: const CounselorSelectionPage(),
-          direction: isMovingLeft ? SlideDirection.right : SlideDirection.left,
-        ),
-      );
+      AppNavigator.replaceWith(context, const CounselorSelectionPage());
     } else if (index == 4) {
       // 사람 아이콘 (설정 페이지) 클릭 시
-      Navigator.pushReplacement(
-        context,
-        SlidePageRoute(
-          page: const SettingsScreen(),
-          direction: isMovingLeft ? SlideDirection.right : SlideDirection.left,
-        ),
-      );
+      AppNavigator.replaceWith(context, const SettingsScreen());
     }
   }
 

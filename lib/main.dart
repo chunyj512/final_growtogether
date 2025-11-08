@@ -49,7 +49,13 @@ Future<void> main() async {
 
   // 🔥 전역 에러 핸들러 (릴리스 빌드에서 원인 추적용)
   FlutterError.onError = (FlutterErrorDetails details) {
-    FlutterError.dumpErrorToConsole(details);
+    try {
+      FlutterError.dumpErrorToConsole(details);
+    } catch (e) {
+      // 웹 환경에서 dumpErrorToConsole이 실패할 수 있으므로 안전하게 처리
+      // ignore: avoid_print
+      print('🔥 Flutter Error: ${details.exception}\n${details.stack}');
+    }
   };
   ui.PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
     // ignore: avoid_print
