@@ -25,6 +25,9 @@ class AuthService {
     required String email,
     required String password,
     DateTime? dday,
+    required String childName,
+    required DateTime childBirthDate,
+    String? childGender,
   }) async {
     try {
       print('Firebase Auth 회원가입 시작: $email');
@@ -48,6 +51,18 @@ class AuthService {
       final code = _generateInviteCode();
       print('생성된 초대코드: $code');
 
+      // 아이 나이 계산 (개월)
+      final now = DateTime.now();
+      int ageMonth = 0;
+      if (childBirthDate.isBefore(now)) {
+        ageMonth = ((now.year - childBirthDate.year) * 12) + 
+                   (now.month - childBirthDate.month);
+        if (now.day < childBirthDate.day) {
+          ageMonth--;
+        }
+      }
+      print('아이 나이: ${ageMonth}개월');
+
       // users/{uid}
       print('Firestore users 문서 생성 시작');
       await _db.collection('users').doc(uid).set({
@@ -66,6 +81,20 @@ class AuthService {
       print('Firestore codes 문서 생성 시작');
       await _db.collection('codes').doc(code).set({'uid': uid});
       print('Firestore codes 문서 생성 완료');
+
+      // children/{uid} - 아이 정보 저장
+      print('Firestore children 문서 생성 시작');
+      await _db.collection('children').doc(uid).set({
+        'name': childName,
+        'ageMonth': ageMonth,
+        'birthDate': Timestamp.fromDate(childBirthDate),
+        if (childGender != null) 'gender': childGender,
+        'activeTags': [], // 초기 태그는 빈 배열
+        'selectedPackages': [], // 초기 패키지는 빈 배열
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      print('Firestore children 문서 생성 완료');
 
       print('회원가입 전체 프로세스 완료');
       return null;

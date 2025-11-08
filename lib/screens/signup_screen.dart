@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../services/auth_service.dart';
 
 class SignUpScreen extends StatefulWidget {
@@ -12,10 +13,14 @@ class _SignUpScreenState extends State<SignUpScreen> {
   final TextEditingController nameController = TextEditingController();
   final TextEditingController emailController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
+  final TextEditingController childNameController = TextEditingController();
   final AuthService _authService = AuthService();
 
   bool _obscurePassword = true;
   bool _isLoading = false;
+  DateTime? _childBirthDate;
+  DateTime? _dday;
+  String? _childGender;
 
   final Color mainColor = const Color(0xFFD26A5C);
 
@@ -24,7 +29,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -116,6 +121,196 @@ class _SignUpScreenState extends State<SignUpScreen> {
                 ),
               ),
 
+              const SizedBox(height: 30),
+              
+              // 구분선
+              Divider(color: Colors.grey[300]),
+              
+              const SizedBox(height: 30),
+              
+              Text(
+                '아이 정보',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: mainColor,
+                ),
+              ),
+              
+              const SizedBox(height: 20),
+
+              // 아이 이름 입력
+              Container(
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF9F9F9),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: TextField(
+                  controller: childNameController,
+                  decoration: const InputDecoration(
+                    icon: Icon(Icons.child_care, color: Colors.black),
+                    hintText: '아이 이름을 입력해주세요',
+                    border: InputBorder.none,
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 20),
+
+              // 아이 생년월일 선택
+              GestureDetector(
+                onTap: () async {
+                  final picked = await showDatePicker(
+                    context: context,
+                    initialDate: DateTime.now().subtract(const Duration(days: 365)),
+                    firstDate: DateTime(2020),
+                    lastDate: DateTime.now(),
+                    locale: const Locale('ko', 'KR'),
+                  );
+                  if (picked != null) {
+                    setState(() {
+                      _childBirthDate = picked;
+                    });
+                  }
+                },
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF9F9F9),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.calendar_today, color: Colors.black),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Text(
+                          _childBirthDate != null
+                              ? DateFormat('yyyy년 MM월 dd일').format(_childBirthDate!)
+                              : '아이 생년월일을 선택해주세요',
+                          style: TextStyle(
+                            color: _childBirthDate != null ? Colors.black : Colors.grey,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 20),
+
+              // 아이 성별 선택
+              Container(
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF9F9F9),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    const Icon(Icons.person, color: Colors.black),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: DropdownButton<String>(
+                        value: _childGender,
+                        isExpanded: true,
+                        underline: const SizedBox(),
+                        hint: const Text('아이 성별을 선택해주세요', style: TextStyle(color: Colors.grey)),
+                        items: const [
+                          DropdownMenuItem(value: '남아', child: Text('남아')),
+                          DropdownMenuItem(value: '여아', child: Text('여아')),
+                        ],
+                        onChanged: (value) {
+                          setState(() {
+                            _childGender = value;
+                          });
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 30),
+              
+              // 구분선
+              Divider(color: Colors.grey[300]),
+              
+              const SizedBox(height: 30),
+              
+              Text(
+                '출산 예정일 (선택사항)',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: mainColor,
+                ),
+              ),
+              
+              const SizedBox(height: 10),
+              
+              Text(
+                '임신 중이시라면 출산 예정일을 입력해주세요',
+                style: TextStyle(
+                  fontSize: 14,
+                  color: Colors.grey[600],
+                ),
+              ),
+              
+              const SizedBox(height: 20),
+
+              // 출산 예정일 선택
+              GestureDetector(
+                onTap: () async {
+                  final picked = await showDatePicker(
+                    context: context,
+                    initialDate: DateTime.now().add(const Duration(days: 90)),
+                    firstDate: DateTime.now(),
+                    lastDate: DateTime.now().add(const Duration(days: 365)),
+                    locale: const Locale('ko', 'KR'),
+                  );
+                  if (picked != null) {
+                    setState(() {
+                      _dday = picked;
+                    });
+                  }
+                },
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF9F9F9),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.event, color: Colors.black),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Text(
+                          _dday != null
+                              ? DateFormat('yyyy년 MM월 dd일').format(_dday!)
+                              : '출산 예정일을 선택해주세요 (선택사항)',
+                          style: TextStyle(
+                            color: _dday != null ? Colors.black : Colors.grey,
+                          ),
+                        ),
+                      ),
+                      if (_dday != null)
+                        IconButton(
+                          icon: const Icon(Icons.close, size: 20),
+                          onPressed: () {
+                            setState(() {
+                              _dday = null;
+                            });
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+
               const SizedBox(height: 50),
 
               // 계정 만들기 버튼
@@ -199,6 +394,14 @@ class _SignUpScreenState extends State<SignUpScreen> {
       _showError('비밀번호는 최소 6자 이상이어야 합니다.');
       return;
     }
+    if (childNameController.text.trim().isEmpty) {
+      _showError('아이 이름을 입력해주세요.');
+      return;
+    }
+    if (_childBirthDate == null) {
+      _showError('아이 생년월일을 선택해주세요.');
+      return;
+    }
 
     setState(() {
       _isLoading = true;
@@ -210,7 +413,10 @@ class _SignUpScreenState extends State<SignUpScreen> {
         name: nameController.text.trim(),
         email: emailController.text.trim(),
         password: passwordController.text,
-        dday: null, // 출산 예정일은 나중에 설정할 수 있도록 null로 설정
+        dday: _dday,
+        childName: childNameController.text.trim(),
+        childBirthDate: _childBirthDate!,
+        childGender: _childGender,
       );
 
       if (!mounted) return;
@@ -256,6 +462,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
     nameController.dispose();
     emailController.dispose();
     passwordController.dispose();
+    childNameController.dispose();
     super.dispose();
   }
 }
