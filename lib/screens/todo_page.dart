@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:intl/intl.dart';
 import '../theme/palette.dart';
 import '../theme/fonts.dart';
 import '../utils/page_transitions.dart';
@@ -10,6 +12,9 @@ import 'counselor_selection_page.dart';
 import '../widgets/calendar_day_item.dart';
 import '../widgets/todo_completion_popup.dart';
 import 'activity_detail_modal.dart';
+import '../providers/todo_provider.dart';
+import '../repos/todo_ai_repo.dart';
+import 'task_detail_page.dart';
 
 class TodoPage extends StatefulWidget {
   const TodoPage({super.key});
@@ -20,6 +25,63 @@ class TodoPage extends StatefulWidget {
 
 class _TodoPageState extends State<TodoPage> {
   String _selectedParent = 'all'; // 'all', 'mom', 'dad'
+  bool _isLoading = false;
+  final TodoAiRepo _todoAiRepo = TodoAiRepo();
+  
+  @override
+  void initState() {
+    super.initState();
+    // 예시 데이터 자동 로드 제거
+  }
+
+  /// AI 루틴 추천 받기 (하루 일정 생성)
+  Future<void> _requestRoutineRecommendation() async {
+    setState(() => _isLoading = true);
+    
+    try {
+      // TODO: 실제 childId를 가져와야 함 (현재는 테스트용)
+      final childId = 'test_child';
+      final date = DateFormat('yyyy-MM-dd').format(DateTime.now());
+      
+      // AI 루틴 추천 호출
+      final repo = TodoAiRepo();
+      final result = await repo.recommendRoutine(
+        childId: childId,
+        date: date,
+      );
+      
+      print('✅ 루틴 추천 받기 성공: ${result['recId']}');
+      
+      // 데이터 로드하여 UI 업데이트
+      final todoProvider = Provider.of<TodoProvider>(context, listen: false);
+      await todoProvider.loadRoutineRecommendation(
+        childId: childId,
+        date: date,
+      );
+      
+      // 성공 메시지
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('하루 일정이 생성되었습니다!'),
+            backgroundColor: Palette.mainRed,
+          ),
+        );
+      }
+    } catch (e) {
+      print('❌ [TodoPage] 루틴 추천 실패: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('루틴 추천 실패: ${e.toString()}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      setState(() => _isLoading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -294,6 +356,95 @@ class _TodoPageState extends State<TodoPage> {
     );
   }
 
+  Future<void> _showOrGenerateExplanation(Map<String, dynamic> todo) async {
+    final title = todo['title'] as String? ?? '';
+    final details = todo['details'] as Map<String, dynamic>?;
+    final isRoutine = todo['isRoutine'] as bool? ?? false;
+    
+    // 설명이 있으면 바로 보기
+    if (details != null && details.isNotEmpty) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => TaskDetailPage(
+            taskTitle: title,
+            details: details,
+          ),
+        ),
+      );
+      return;
+    }
+    
+    // 설명이 없으면 생성
+    if (mounted) {
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => const Center(
+          child: Card(
+            child: Padding(
+              padding: EdgeInsets.all(24.0),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircularProgressIndicator(),
+                  SizedBox(height: 16),
+                  Text(
+                    'AI가 설명을 생성하고 있어요...',
+                    style: TextStyle(fontFamily: AppFonts.primaryFont),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    
+    try {
+      final newDetails = await _todoAiRepo.explainTaskDetailed(task: title);
+      
+      // 설명 업데이트
+      final todoProvider = context.read<TodoProvider>();
+      
+      if (isRoutine) {
+        // 루틴 아이템인 경우 routineItems에서 찾아서 업데이트
+        final routineIndex = todoProvider.routineItems.indexWhere(
+          (item) => item['title'] == title,
+        );
+        if (routineIndex >= 0) {
+          todoProvider.updateRoutineItemDetails(routineIndex, newDetails);
+        }
+      } else {
+        // 일반 투두인 경우
+        todoProvider.updateTodoDetailsByTitle(title, newDetails);
+      }
+      
+      if (mounted) {
+        Navigator.pop(context); // 로딩 다이얼로그 닫기
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => TaskDetailPage(
+              taskTitle: title,
+              details: newDetails,
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        Navigator.pop(context); // 로딩 다이얼로그 닫기
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('설명 생성 실패: ${e.toString()}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
   void _showActivityDetail(BuildContext context, Map<String, dynamic> item) {
     // activityDetails가 있으면 모달 표시
     final activityDetails = item['activityDetails'] as Map<String, dynamic>?;
@@ -312,151 +463,203 @@ class _TodoPageState extends State<TodoPage> {
   }
 
   Widget _buildScheduleList() {
-    final allItems = [
-      {
-        'time': '07:00',
-        'title': '기상 & 기저귀 갈기',
-        'content': '아이가 깼어요 😊 기저귀를 갈아주세요.',
-        'hashtags': ['#기본적인 시작 루틴'],
-        'parent': 'all',
-        'icon': Icons.access_time,
-        'color': Palette.mealBox,
-        'done': false,
-        'isPackageActivity': false,
-      },
-      {
-        'time': '07:30',
-        'title': '아침 이유식',
-        'content': '아침 식사 시간이에요. 새로운 재료는 하루 한 번만 시도해요.',
-        'hashtags': ['#식습관 안정화'],
-        'parent': 'mom',
-        'icon': Icons.restaurant,
-        'color': Palette.mealBox,
-        'done': false,
-        'isPackageActivity': false,
-      },
-      {
-        'time': '09:00',
-        'title': '실생활 활동: 물 따라보기',
-        'content': '손-눈 협응과 감각 탐색을 경험해요.',
-        'hashtags': ['#발달 자극', '#몬테소리'],
-        'parent': 'dad',
-        'icon': Icons.toys,
-        'color': Palette.washBox,
-        'done': false,
-        'isPackageActivity': true, // 팩으로 추가된 활동
-        'activityDetails': {
-          'category': '몬테소리',
-          'purpose': '손-눈 협응과 감각 탐색을 경험해요.\n12개월은 \'완벽한 따르기\'보다 시도 자체가 핵심!',
-          'materials': '얕은 트레이, 플라컵 2개, 아주 소량의 물,\n작은 스폰지·수건',
-          'method': '1. 보호자 시범: 컵에서 컵으로 천천히 따르기(소량)\n2. 아이 손 위에 보호자 손을 얹어 함께 기울여 본다\n3. 흘러도 괜찮다 말하고 스폰지로 물 흡수→짜보기 까지 연결',
-          'conversation': '"소리 들어봐! 시원하지?" "이번엔 같이 기울여볼까?"',
-          'development': '소근육·압조절·감각통합·인과관계 이해',
-          'record': '보조 붓기/스폰지 짜기 성공(Ο/Δ/Χ)\n흘림에도 정서 안정(O/X)',
-        },
-      },
-      {
-        'time': '10:00',
-        'title': '낮잠 (1~1.5시간)',
-        'content': '충분한 수면으로 피로를 회복해요.',
-        'hashtags': ['#피로회복'],
-        'parent': 'all',
-        'icon': Icons.bedtime,
-        'color': Palette.schoolBox,
-        'done': true, // 완료된 예시
-        'isPackageActivity': false,
-      },
-      {
-        'time': '12:00',
-        'title': '점심 이유식',
-        'content': '점심 식사 시간이에요. 새로운 식감을 하루 한 번만 시도해요.',
-        'hashtags': ['#성장/영양'],
-        'parent': 'mom',
-        'icon': Icons.restaurant,
-        'color': Palette.mealBox,
-        'done': false,
-        'isPackageActivity': false,
-      },
-      {
-        'time': '18:30',
-        'title': '목욕 & 양치놀이',
-        'content': '저녁 활동을 마무리하며 목욕해 주세요',
-        'hashtags': ['#면역/위생 습관'],
-        'parent': 'dad',
-        'icon': Icons.bathtub,
-        'color': Palette.washBox,
-        'done': false,
-        'isPackageActivity': false,
-      },
-      {
-        'time': '19:30',
-        'title': '책 읽기 & 차분한 놀이',
-        'content': '짧은 그림책을 읽어주며 차분히 마무리해요',
-        'hashtags': ['#언어 발달', '#정서 안정'],
-        'parent': 'all',
-        'icon': Icons.menu_book,
-        'color': Palette.schoolBox,
-        'done': false,
-        'isPackageActivity': false,
-      },
-      {
-        'time': '20:00',
-        'title': '취침 준비',
-        'content': '잠자기 전 차분한 분위기를 만들어주세요',
-        'hashtags': ['#수면유도'],
-        'parent': 'all',
-        'icon': Icons.bed,
-        'color': Palette.schoolBox,
-        'done': false,
-        'isPackageActivity': false,
-      },
-      {
-        'time': '21:00',
-        'title': '취침',
-        'content': '오늘 하루가 끝났어요 아기를 재워주세요',
-        'hashtags': ['#마무리'],
-        'parent': 'all',
-        'icon': Icons.nightlight,
-        'color': Palette.schoolBox,
-        'done': false,
-        'isPackageActivity': false,
-      },
-    ];
+    return Consumer<TodoProvider>(
+      builder: (context, todoProvider, _) {
+        if (_isLoading && todoProvider.routineItems.isEmpty && todoProvider.todos.isEmpty) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24.0),
+              child: CircularProgressIndicator(),
+            ),
+          );
+        }
 
-    // 선택된 부모에 따라 필터링
-    final filteredItems = _selectedParent == 'all'
-        ? allItems
-        : allItems.where((item) {
-            final parent = item['parent'] as String;
-            return parent == 'all' || parent == _selectedParent;
-          }).toList();
+        // Firestore에서 로드한 루틴 추천 데이터와 일반 투두 합치기
+        final routineItems = todoProvider.routineItems.map((item) {
+          return {
+            ...item,
+            'isRoutine': true,
+          };
+        }).toList();
+        
+        final todos = todoProvider.todos.map((todo) {
+          return {
+            'time': todo['time'] as String? ?? '시간 미정',
+            'title': todo['title'] as String? ?? '',
+            'content': todo['title'] as String? ?? '',
+            'hashtags': <String>[],
+            'icon': Icons.check_circle_outline,
+            'color': Colors.white,
+            'done': false,
+            'isPackageActivity': false,
+            'isRoutine': false,
+            'details': todo['details'] as Map<String, dynamic>?,
+          };
+        }).toList();
+        
+        final allItems = [...routineItems, ...todos];
+        
+        // 루틴 데이터가 없으면 빈 화면 또는 기본 메시지 표시
+        if (allItems.isEmpty) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24.0),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.inbox_outlined, size: 64, color: Palette.greyText),
+                  const SizedBox(height: 16),
+                  Text(
+                    '오늘의 일정이 없습니다',
+                    style: TextStyle(
+                      fontSize: 16,
+                      color: Palette.greyText,
+                      fontFamily: AppFonts.primaryFont,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '계획 생성하기 버튼을 눌러\n오늘의 하루 일정을 만들어보세요',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: Palette.greyText,
+                      fontFamily: AppFonts.primaryFont,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  ElevatedButton.icon(
+                    onPressed: _isLoading ? null : _requestRoutineRecommendation,
+                    icon: _isLoading 
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.auto_awesome, size: 20),
+                    label: Text(
+                      _isLoading ? '일정 생성 중...' : '계획 생성하기',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
+                        fontFamily: AppFonts.primaryFont,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Palette.mainRed,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
 
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      itemCount: filteredItems.length,
-      itemBuilder: (context, index) {
-        final item = filteredItems[index];
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: GestureDetector(
-            onTap: () => _showCompletionPopup(item['title'] as String),
-            child: _buildTodoCard(item),
-          ),
+        // 선택된 부모에 따라 필터링
+        final filteredItems = _selectedParent == 'all'
+            ? allItems
+            : allItems.where((item) {
+                final parent = item['parent'] as String;
+                return parent == 'all' || parent == _selectedParent;
+              }).toList();
+
+        // 패키지 ID를 한글 이름으로 변환
+        final packageIdToName = {
+          'montessori': '몬테소리 팩',
+          'attachment': '애착 육아 팩',
+          'autonomy': '자율 존중 팩',
+          'working_parent': '맞벌이 부모 팩',
+          'working_mom_dad': '워킹맘&대디 팩',
+          'grandparents': '조부모 돌봄 팩',
+          'picky_eating': '편식 해결 팩',
+          'separation_anxiety': '분리 불안 팩',
+          'development_delay': '발달 지연 케어 팩',
+        };
+        
+        final packageNames = todoProvider.selectedPackages
+            .map((id) => packageIdToName[id] ?? id)
+            .toList();
+
+        return ListView.builder(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          itemCount: filteredItems.length + (packageNames.isNotEmpty ? 1 : 0),
+          itemBuilder: (context, index) {
+            // 첫 번째 아이템이 패키지 헤더인 경우
+            if (index == 0 && packageNames.isNotEmpty) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12, top: 8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF4F2),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: Palette.mainRed.withOpacity(0.3),
+                      width: 1,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.auto_awesome,
+                        size: 18,
+                        color: Palette.mainRed,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${packageNames.join(" + ")}으로 생성된 일정',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: Palette.mainRed,
+                          fontFamily: AppFonts.primaryFont,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
+            
+            // 실제 아이템 인덱스 조정
+            final itemIndex = packageNames.isNotEmpty ? index - 1 : index;
+            final item = filteredItems[itemIndex];
+            
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: GestureDetector(
+                onTap: () {
+                  // 완료 상태 토글
+                  todoProvider.toggleRoutineItemDone(
+                    allItems.indexOf(item),
+                  );
+                  _showCompletionPopup(item['title'] as String);
+                },
+                child: _buildTodoCard(item),
+              ),
+            );
+          },
         );
       },
     );
   }
 
   Widget _buildTodoCard(Map<String, dynamic> item) {
-    final time = item['time'] as String;
-    final title = item['title'] as String;
-    final content = item['content'] as String;
-    final hashtags = item['hashtags'] as List<String>;
-    final icon = item['icon'] as IconData;
-    final color = item['color'] as Color;
+    final time = item['time'] as String? ?? '시간 미정';
+    final title = item['title'] as String? ?? '';
+    final content = item['content'] as String? ?? title;
+    final hashtags = item['hashtags'] as List<String>? ?? [];
+    final icon = item['icon'] as IconData? ?? Icons.check_circle_outline;
+    final color = item['color'] as Color? ?? Colors.white;
     final done = item['done'] as bool? ?? false;
     final isPackageActivity = item['isPackageActivity'] as bool? ?? false;
     final activityDetails = item['activityDetails'] as Map<String, dynamic>?;
+    final details = item['details'] as Map<String, dynamic>?;
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -480,7 +683,9 @@ class _TodoPageState extends State<TodoPage> {
             decoration: BoxDecoration(
               color: done 
                   ? const Color(0xFFFFF0F0) // 완료한 일은 핑크색 배경
-                  : color,
+                  : isPackageActivity
+                      ? const Color(0xFFFFF4F2) // 패키지 활동은 분홍색 배경
+                      : color,
               borderRadius: BorderRadius.circular(16),
               border: isPackageActivity
                   ? Border.all(
@@ -497,6 +702,25 @@ class _TodoPageState extends State<TodoPage> {
                   children: [
                     Icon(icon, size: 20, color: Palette.greyText),
                     const SizedBox(width: 8),
+                    // 패키지 활동인 경우 배지 표시
+                    if (isPackageActivity)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Palette.mainRed.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          '팩',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            fontFamily: AppFonts.primaryFont,
+                            color: Palette.mainRed,
+                          ),
+                        ),
+                      ),
+                    if (isPackageActivity) const SizedBox(width: 6),
                     Expanded(
                       child: Text(
                         title,
@@ -511,7 +735,19 @@ class _TodoPageState extends State<TodoPage> {
                         ),
                       ),
                     ),
-                    // 팩으로 추가된 활동만 물음표 아이콘 표시
+                    // 모든 일정에 AI 설명 생성/보기 버튼 표시
+                    IconButton(
+                      icon: Icon(
+                        details != null ? Icons.info_outline : Icons.auto_awesome_outlined,
+                        size: 20,
+                        color: details != null ? Palette.mainRed : Palette.greyText,
+                      ),
+                      onPressed: () => _showOrGenerateExplanation(item),
+                      tooltip: details != null ? '설명 보기' : 'AI 설명 생성',
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                    ),
+                    // 팩으로 추가된 활동만 물음표 아이콘 표시 (기존 기능 유지)
                     if (isPackageActivity && activityDetails != null)
                       IconButton(
                         icon: const Icon(Icons.help_outline, size: 20, color: Palette.mainRed),

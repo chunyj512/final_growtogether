@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../data/package_data.dart';
 import '../theme/palette.dart';
 import '../theme/fonts.dart';
@@ -14,12 +15,90 @@ class PackageSelectionScreen extends StatefulWidget {
 class _PackageSelectionScreenState extends State<PackageSelectionScreen> {
   final Set<String> _selectedPackages = {};
   String? _appliedPackage;
+  bool _isSaving = false;
 
   final Map<String, List<String>> _packageCategories = {
     '양육 철학 패키지': ['몬테소리 팩', '애착 육아 팩', '자율 존중 팩'],
     '생활 & 상황 맞춤 패키지': ['맞벌이 부모 팩', '워킹맘&대디 팩', '조부모 돌봄 팩'],
     '문제 해결 & 특수 상황 팩': ['편식 해결 팩', '분리 불안 팩', '발달 지연 케어 팩'],
   };
+
+  /// 패키지 이름을 ID로 변환
+  String _getPackageId(String packageName) {
+    const map = {
+      '몬테소리 팩': 'montessori',
+      '애착 육아 팩': 'attachment',
+      '자율 존중 팩': 'autonomy',
+      '맞벌이 부모 팩': 'working_parent',
+      '워킹맘&대디 팩': 'working_mom_dad',
+      '조부모 돌봄 팩': 'grandparents',
+      '편식 해결 팩': 'picky_eating',
+      '분리 불안 팩': 'separation_anxiety',
+      '발달 지연 케어 팩': 'development_delay',
+    };
+    return map[packageName] ?? '';
+  }
+
+  /// Firestore에 패키지 선택 저장
+  Future<void> _savePackagesToFirestore() async {
+    if (_selectedPackages.isEmpty) return;
+
+    setState(() {
+      _isSaving = true;
+    });
+
+    try {
+      // 패키지 이름을 ID로 변환
+      final packageIds = _selectedPackages
+          .map((name) => _getPackageId(name))
+          .where((id) => id.isNotEmpty)
+          .toList();
+
+      if (packageIds.isEmpty) {
+        throw Exception('유효한 패키지가 없습니다.');
+      }
+
+      // TODO: 실제 childId를 가져와야 함 (현재는 테스트용)
+      const childId = 'test_child';
+
+      // Firestore에 저장
+      await FirebaseFirestore.instance
+          .collection('children')
+          .doc(childId)
+          .update({
+        'selectedPackages': packageIds,
+      });
+
+      print('✅ 패키지 저장 완료: $packageIds');
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${packageIds.length}개의 패키지가 적용되었습니다.'),
+            backgroundColor: Palette.mainRed,
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    } catch (e) {
+      print('❌ 패키지 저장 실패: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('패키지 저장 실패: $e'),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSaving = false;
+        });
+      }
+    }
+  }
 
   void _showPackageDetail(String packageName) {
     showModalBottomSheet(
@@ -58,34 +137,39 @@ class _PackageSelectionScreenState extends State<PackageSelectionScreen> {
     // 첫 번째 선택된 패키지를 적용
     _appliedPackage = _selectedPackages.first;
     
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(
-          '패키지 적용 완료',
-          style: TextStyle(fontFamily: AppFonts.primaryFont),
-        ),
-        content: Text(
-          '${_appliedPackage} 패키지가 적용되었습니다.',
-          style: TextStyle(fontFamily: AppFonts.primaryFont),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              Navigator.pop(context);
-            },
-            child: Text(
-              '확인',
-              style: TextStyle(
-                fontFamily: AppFonts.primaryFont,
-                color: Palette.mainRed,
-              ),
+    // Firestore에 저장
+    _savePackagesToFirestore().then((_) {
+      if (mounted) {
+        showDialog(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(
+              '패키지 적용 완료',
+              style: TextStyle(fontFamily: AppFonts.primaryFont),
             ),
+            content: Text(
+              '${_selectedPackages.length}개의 패키지가 적용되었습니다.\n루틴 추천 시 선택한 패키지가 반영됩니다.',
+              style: TextStyle(fontFamily: AppFonts.primaryFont),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(context);
+                  Navigator.pop(context);
+                },
+                child: Text(
+                  '확인',
+                  style: TextStyle(
+                    fontFamily: AppFonts.primaryFont,
+                    color: Palette.mainRed,
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
-    );
+        );
+      }
+    });
   }
 
   @override
@@ -144,7 +228,7 @@ class _PackageSelectionScreenState extends State<PackageSelectionScreen> {
           child: SizedBox(
             width: double.infinity,
             child: ElevatedButton(
-              onPressed: _selectedPackages.isNotEmpty ? _applyPackages : null,
+              onPressed: _selectedPackages.isNotEmpty && !_isSaving ? _applyPackages : null,
               style: ElevatedButton.styleFrom(
                 backgroundColor: Palette.mainRed,
                 disabledBackgroundColor: Palette.greyBorder,
@@ -153,15 +237,24 @@ class _PackageSelectionScreenState extends State<PackageSelectionScreen> {
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
-              child: Text(
-                '나만의 맞춤 패키지 적용하기',
-                style: TextStyle(
-                  fontFamily: AppFonts.primaryFont,
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
-              ),
+              child: _isSaving
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                      ),
+                    )
+                  : Text(
+                      '나만의 맞춤 패키지 적용하기',
+                      style: TextStyle(
+                        fontFamily: AppFonts.primaryFont,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
             ),
           ),
         ),

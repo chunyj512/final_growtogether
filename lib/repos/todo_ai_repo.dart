@@ -6,7 +6,59 @@ import 'package:http/http.dart' as http;
 /// - 동일한 페이로드 구조( model + messages ) 유지
 class TodoAiRepo {
   static const String _base =
-  String.fromEnvironment('API_BASE', defaultValue: '/api');
+      String.fromEnvironment('API_BASE', defaultValue: '/api');
+
+  // Firebase Functions 직접 호출용 (Cloud Functions v2)
+  static const String _functionsBase =
+      'https://asia-northeast3-growtogether-32133.cloudfunctions.net';
+
+  // ============================================
+  // 공통 헬퍼 함수들
+  // ============================================
+
+  /// HTTP 에러 처리
+  void _handleHttpError(http.Response resp) {
+    if (resp.statusCode == 429) {
+      throw Exception('OpenAI API 할당량이 초과되었습니다. 잠시 후 다시 시도해주세요.');
+    }
+    
+    if (resp.statusCode == 401) {
+      throw Exception('API 인증에 실패했습니다. 관리자에게 문의해주세요.');
+    }
+
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      try {
+        final errorJson = jsonDecode(resp.body) as Map<String, dynamic>;
+        throw Exception('프록시 오류 ${resp.statusCode}: ${errorJson['error'] ?? resp.body}');
+      } catch (_) {
+        throw Exception('proxy ${resp.statusCode}: ${resp.body}');
+      }
+    }
+  }
+
+  /// GPT 응답에서 JSON 추출
+  Map<String, dynamic> _extractJsonFromResponse(String content) {
+    final jsonMatch = RegExp(r'\{[\s\S]*\}').firstMatch(content);
+    final jsonStr = jsonMatch != null ? jsonMatch.group(0)! : content;
+    
+    try {
+      return jsonDecode(jsonStr) as Map<String, dynamic>;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// API 호출 공통 로직
+  Future<http.Response> _callApi(String url, Map<String, dynamic> payload) async {
+    final resp = await http.post(
+      Uri.parse(url),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode(payload),
+    );
+    
+    _handleHttpError(resp);
+    return resp;
+  }
 
   /// 입력:
   /// - task: 사용자 입력 텍스트
@@ -24,7 +76,6 @@ class TodoAiRepo {
     required List<Map<String, dynamic>> partnerSchedule,
     required String partnerFeeling,
   }) async {
-    // 1) 시스템 프롬프트
     const systemPrompt = '''
 너는 육아 일정 비서야.
 규칙:
@@ -44,7 +95,6 @@ class TodoAiRepo {
 }
 ''';
 
-    // 2) 사용자 프롬프트(일정/감정/요청 태스크를 JSON으로 전달)
     final userPayload = jsonEncode({
       'task': task,
       'mySchedule': mySchedule,
@@ -53,7 +103,6 @@ class TodoAiRepo {
       'partnerFeeling': partnerFeeling,
     });
 
-    // 3) Chat Completions 페이로드
     final payload = {
       'model': 'gpt-4o-mini',
       'messages': [
@@ -62,42 +111,161 @@ class TodoAiRepo {
       ],
     };
 
-    // 4) 프록시 호출
-    final resp = await http.post(
-      Uri.parse('$_base/openai/chat'),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode(payload),
-    );
-
-    if (resp.statusCode < 200 || resp.statusCode >= 300) {
-      throw Exception('proxy ${resp.statusCode}: ${resp.body}');
-    }
-
-    // 5) 응답 파싱
+    final resp = await _callApi('$_base/openai/chat', payload);
     final body = jsonDecode(resp.body) as Map<String, dynamic>;
     final content = body['choices']?[0]?['message']?['content']?.toString() ?? '{}';
 
-    // 모델이 코드블록/텍스트를 섞어줄 수 있어 안전 파싱
-    final jsonMatch = RegExp(r'\{[\s\S]*\}').firstMatch(content);
-    final jsonStr = jsonMatch != null ? jsonMatch.group(0)! : content;
+    final parsed = _extractJsonFromResponse(content);
+    return {
+      'assignedTo': (parsed['assignedTo'] ?? 'me').toString(),
+      'time': (parsed['time'] ?? '08:00').toString(),
+      'reason': (parsed['reason'] ?? '기본 추천').toString(),
+    };
+  }
+
+  /// 계획에 대한 상세 설명 생성 (GPT)
+  /// 
+  /// 입력:
+  /// - task: 사용자가 입력한 계획 텍스트
+  /// 
+  /// 출력(Map):
+  /// - category: 카테고리 (예: "몬테소리", "일상", "육아" 등)
+  /// - purpose: 오늘의 목적
+  /// - materials: 준비물
+  /// - method: 진행방법 (번호 목록 형식)
+  /// - conversationExamples: 대화 예시
+  /// - developmentPoints: 발달 포인트 (불릿 형식)
+  /// - recordPoints: 기록 포인트 (불릿 형식)
+  Future<Map<String, dynamic>> explainTaskDetailed({
+    required String task,
+  }) async {
+    print('🔗 [explainTaskDetailed] 호출 시작: task=$task');
+    
+    const systemPrompt = '''
+너는 육아 전문가야. 부모가 입력한 계획에 대해 상세하고 실용적인 가이드를 제공해줘.
+
+다음 JSON 형식으로만 답변해줘:
+{
+  "category": "카테고리명 (예: 몬테소리, 일상, 육아 등)",
+  "purpose": "오늘의 목적을 1-2문장으로 설명",
+  "materials": "준비물을 나열 (예: 컵 2개, 물, 스폰지 등)",
+  "method": "진행방법을 번호로 나열 (각 줄은 1. 2. 3. 형식)",
+  "conversationExamples": "아이와 나눌 대화 예시를 따옴표로 구분",
+  "developmentPoints": "발달 포인트를 · 로 구분하여 나열",
+  "recordPoints": "기록 포인트를 · 로 구분하여 나열"
+}
+
+규칙:
+- 육아 맥락에서 실용적이고 구체적으로 작성
+- 따뜻하고 격려하는 톤 유지
+- 각 섹션은 2-3줄 정도로 간결하게
+- 진행방법은 번호 목록 형식 (1. 2. 3.)
+- 발달 포인트와 기록 포인트는 불릿 형식 (·)
+''';
+
+    final userPrompt = '다음 계획에 대해 상세 가이드를 작성해줘: $task';
+
+    final payload = {
+      'model': 'gpt-4o-mini',
+      'messages': [
+        {'role': 'system', 'content': systemPrompt},
+        {'role': 'user', 'content': userPrompt},
+      ],
+    };
+
+    final apiUrl = '$_functionsBase/openaiChat';
+    print('📤 [explainTaskDetailed] API 호출: $apiUrl');
 
     try {
-      final parsed = jsonDecode(jsonStr) as Map<String, dynamic>;
-      final assignedTo = (parsed['assignedTo'] ?? 'me').toString();
-      final time = (parsed['time'] ?? '08:00').toString();
-      final reason = (parsed['reason'] ?? '기본 추천').toString();
+      final resp = await _callApi(apiUrl, payload);
+      final body = jsonDecode(resp.body) as Map<String, dynamic>;
+      final content = body['choices']?[0]?['message']?['content']?.toString() ?? '{}';
+
+      print('📝 [explainTaskDetailed] GPT 응답 내용: ${content.substring(0, content.length > 200 ? 200 : content.length)}...');
+
+      final parsed = _extractJsonFromResponse(content);
+      print('✅ [explainTaskDetailed] 파싱 성공');
+      
       return {
-        'assignedTo': assignedTo,
-        'time': time,
-        'reason': reason,
+        'category': parsed['category']?.toString() ?? '일상',
+        'purpose': parsed['purpose']?.toString() ?? '계획을 통해 아이와 함께 의미있는 시간을 보내요.',
+        'materials': parsed['materials']?.toString() ?? '',
+        'method': parsed['method']?.toString() ?? '',
+        'conversationExamples': parsed['conversationExamples']?.toString() ?? '',
+        'developmentPoints': parsed['developmentPoints']?.toString() ?? '',
+        'recordPoints': parsed['recordPoints']?.toString() ?? '',
       };
-    } catch (_) {
-      // 파싱 실패 시 기본값
-      return {
-        'assignedTo': 'me',
-        'time': '08:00',
-        'reason': '기본 추천',
-      };
+    } catch (e) {
+      print('❌ [explainTaskDetailed] 에러 발생: $e');
+      rethrow;
+    }
+  }
+
+  /// 계획에 대한 설명 생성 (GPT)
+  /// 
+  /// 입력:
+  /// - task: 사용자가 입력한 계획 텍스트
+  /// 
+  /// 출력(String):
+  /// - explanation: 계획에 대한 설명
+  Future<String> explainTask({
+    required String task,
+  }) async {
+    const systemPrompt = '''
+너는 육아 도우미야. 부모가 입력한 계획에 대해 친절하고 실용적인 설명을 제공해줘.
+- 계획의 목적과 중요성을 설명해줘
+- 육아 맥락에서 왜 이 계획이 유용한지 설명해줘
+- 필요하다면 간단한 팁도 제공해줘
+- 따뜻하고 격려하는 톤으로 작성해줘
+- 2-3문장 정도로 간결하게 작성해줘
+''';
+
+    final userPrompt = '다음 계획에 대해 설명해줘: $task';
+
+    final payload = {
+      'model': 'gpt-4o-mini',
+      'messages': [
+        {'role': 'system', 'content': systemPrompt},
+        {'role': 'user', 'content': userPrompt},
+      ],
+    };
+
+    final resp = await _callApi('$_base/openai/chat', payload);
+    final body = jsonDecode(resp.body) as Map<String, dynamic>;
+    return body['choices']?[0]?['message']?['content']?.toString() ?? 
+        '계획에 대한 설명을 생성할 수 없습니다.';
+  }
+
+  /// AI 루틴 추천 (recommendRoutine Function 호출)
+  /// 
+  /// 입력:
+  /// - childId: 아이 ID
+  /// - date: 날짜 (YYYY-MM-DD 형식)
+  /// 
+  /// 출력(Map):
+  /// - recId: 추천 ID
+  /// - items: List<Map> (time, activity, tip)
+  Future<Map<String, dynamic>> recommendRoutine({
+    required String childId,
+    required String date,
+  }) async {
+    print('🔗 [recommendRoutine] 호출 시작');
+    print('   URL: $_functionsBase/recommendRoutine');
+    print('   childId: $childId, date: $date');
+
+    try {
+      final resp = await _callApi(
+        '$_functionsBase/recommendRoutine',
+        {'childId': childId, 'date': date},
+      );
+
+      final body = jsonDecode(resp.body) as Map<String, dynamic>;
+      print('✅ [recommendRoutine] 성공: recId=${body['recId']}, items=${body['items']?.length ?? 0}개');
+      
+      return body;
+    } catch (e) {
+      print('❌ [recommendRoutine] 에러: $e');
+      rethrow;
     }
   }
 }
