@@ -1,10 +1,17 @@
 import 'package:flutter/material.dart';
+import '../repos/routine_repo.dart';
 
 class TodoProvider with ChangeNotifier {
   // ✅ title, time을 포함한 Map 리스트로 변경
   final List<Map<String, String>> _todos = [];
+  
+  // 루틴 추천 아이템들 (TodoPage에서 사용)
+  List<Map<String, dynamic>> _routineItems = [];
+  
+  final RoutineRepo _routineRepo = RoutineRepo();
 
   List<Map<String, String>> get todos => List.unmodifiable(_todos);
+  List<Map<String, dynamic>> get routineItems => List.unmodifiable(_routineItems);
 
   // ✅ Map 구조로 todo 추가
   void addTodo(Map<String, String> todo) {
@@ -22,6 +29,45 @@ class TodoProvider with ChangeNotifier {
   void clearTodos() {
     _todos.clear();
     notifyListeners();
+  }
+
+  /// 루틴 추천 데이터 로드
+  /// 
+  /// 입력:
+  /// - childId: 아이 ID
+  /// - date: 날짜 (YYYY-MM-DD 형식)
+  Future<void> loadRoutineRecommendation({
+    required String childId,
+    required String date,
+  }) async {
+    try {
+      final data = await _routineRepo.getRoutineRecommendation(
+        childId: childId,
+        date: date,
+      );
+      
+      if (data != null && data['items'] != null) {
+        _routineItems = RoutineRepo.convertToTodoItems(data['items'] as List<dynamic>);
+        print('✅ [TodoProvider] 루틴 추천 로드 완료: ${_routineItems.length}개');
+        notifyListeners();
+      } else {
+        _routineItems = [];
+        print('⚠️ [TodoProvider] 루틴 추천 데이터 없음');
+        notifyListeners();
+      }
+    } catch (e) {
+      print('❌ [TodoProvider] 루틴 추천 로드 실패: $e');
+      _routineItems = [];
+      notifyListeners();
+    }
+  }
+
+  /// 루틴 아이템 완료 상태 토글
+  void toggleRoutineItemDone(int index) {
+    if (index >= 0 && index < _routineItems.length) {
+      _routineItems[index]['done'] = !(_routineItems[index]['done'] as bool? ?? false);
+      notifyListeners();
+    }
   }
 
   // Firestore에서 투두 목록을 새로고침하는 메서드

@@ -53,6 +53,8 @@ firebase_options.dart
 firebase_options.dart.backup
 **/GoogleService-Info.plist
 **/google-services.json
+functions/seedTemplate.html
+functions/seedTemplate.js
 
 # IDE
 .vscode/

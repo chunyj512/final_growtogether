@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:intl/intl.dart';
 import '../theme/palette.dart';
 import '../theme/fonts.dart';
 import '../utils/page_transitions.dart';
@@ -10,6 +12,8 @@ import 'counselor_selection_page.dart';
 import '../widgets/calendar_day_item.dart';
 import '../widgets/todo_completion_popup.dart';
 import 'activity_detail_modal.dart';
+import '../providers/todo_provider.dart';
+import '../repos/todo_ai_repo.dart';
 
 class TodoPage extends StatefulWidget {
   const TodoPage({super.key});
@@ -20,6 +24,83 @@ class TodoPage extends StatefulWidget {
 
 class _TodoPageState extends State<TodoPage> {
   String _selectedParent = 'all'; // 'all', 'mom', 'dad'
+  bool _isLoading = false;
+  
+  @override
+  void initState() {
+    super.initState();
+    _loadRoutineData();
+  }
+
+  /// 루틴 추천 데이터 로드
+  Future<void> _loadRoutineData() async {
+    setState(() => _isLoading = true);
+    
+    try {
+      // TODO: 실제 childId와 date를 가져와야 함 (현재는 테스트용)
+      final childId = 'test_child'; // 실제로는 사용자 정보에서 가져와야 함
+      final date = DateFormat('yyyy-MM-dd').format(DateTime.now());
+      
+      final todoProvider = Provider.of<TodoProvider>(context, listen: false);
+      await todoProvider.loadRoutineRecommendation(
+        childId: childId,
+        date: date,
+      );
+    } catch (e) {
+      print('❌ [TodoPage] 루틴 데이터 로드 실패: $e');
+    } finally {
+      setState(() => _isLoading = false);
+    }
+  }
+
+  /// AI 루틴 추천 받기
+  Future<void> _requestRoutineRecommendation() async {
+    setState(() => _isLoading = true);
+    
+    try {
+      // TODO: 실제 childId를 가져와야 함 (현재는 테스트용)
+      final childId = 'test_child';
+      final date = DateFormat('yyyy-MM-dd').format(DateTime.now());
+      
+      // AI 루틴 추천 호출
+      final repo = TodoAiRepo();
+      final result = await repo.recommendRoutine(
+        childId: childId,
+        date: date,
+      );
+      
+      print('✅ 루틴 추천 받기 성공: ${result['recId']}');
+      
+      // 데이터 로드하여 UI 업데이트
+      final todoProvider = Provider.of<TodoProvider>(context, listen: false);
+      await todoProvider.loadRoutineRecommendation(
+        childId: childId,
+        date: date,
+      );
+      
+      // 성공 메시지
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('AI 루틴 추천을 받았습니다!'),
+            backgroundColor: Palette.mainRed,
+          ),
+        );
+      }
+    } catch (e) {
+      print('❌ [TodoPage] 루틴 추천 실패: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('루틴 추천 실패: ${e.toString()}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      setState(() => _isLoading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -312,136 +393,107 @@ class _TodoPageState extends State<TodoPage> {
   }
 
   Widget _buildScheduleList() {
-    final allItems = [
-      {
-        'time': '07:00',
-        'title': '기상 & 기저귀 갈기',
-        'content': '아이가 깼어요 😊 기저귀를 갈아주세요.',
-        'hashtags': ['#기본적인 시작 루틴'],
-        'parent': 'all',
-        'icon': Icons.access_time,
-        'color': Palette.mealBox,
-        'done': false,
-        'isPackageActivity': false,
-      },
-      {
-        'time': '07:30',
-        'title': '아침 이유식',
-        'content': '아침 식사 시간이에요. 새로운 재료는 하루 한 번만 시도해요.',
-        'hashtags': ['#식습관 안정화'],
-        'parent': 'mom',
-        'icon': Icons.restaurant,
-        'color': Palette.mealBox,
-        'done': false,
-        'isPackageActivity': false,
-      },
-      {
-        'time': '09:00',
-        'title': '실생활 활동: 물 따라보기',
-        'content': '손-눈 협응과 감각 탐색을 경험해요.',
-        'hashtags': ['#발달 자극', '#몬테소리'],
-        'parent': 'dad',
-        'icon': Icons.toys,
-        'color': Palette.washBox,
-        'done': false,
-        'isPackageActivity': true, // 팩으로 추가된 활동
-        'activityDetails': {
-          'category': '몬테소리',
-          'purpose': '손-눈 협응과 감각 탐색을 경험해요.\n12개월은 \'완벽한 따르기\'보다 시도 자체가 핵심!',
-          'materials': '얕은 트레이, 플라컵 2개, 아주 소량의 물,\n작은 스폰지·수건',
-          'method': '1. 보호자 시범: 컵에서 컵으로 천천히 따르기(소량)\n2. 아이 손 위에 보호자 손을 얹어 함께 기울여 본다\n3. 흘러도 괜찮다 말하고 스폰지로 물 흡수→짜보기 까지 연결',
-          'conversation': '"소리 들어봐! 시원하지?" "이번엔 같이 기울여볼까?"',
-          'development': '소근육·압조절·감각통합·인과관계 이해',
-          'record': '보조 붓기/스폰지 짜기 성공(Ο/Δ/Χ)\n흘림에도 정서 안정(O/X)',
-        },
-      },
-      {
-        'time': '10:00',
-        'title': '낮잠 (1~1.5시간)',
-        'content': '충분한 수면으로 피로를 회복해요.',
-        'hashtags': ['#피로회복'],
-        'parent': 'all',
-        'icon': Icons.bedtime,
-        'color': Palette.schoolBox,
-        'done': true, // 완료된 예시
-        'isPackageActivity': false,
-      },
-      {
-        'time': '12:00',
-        'title': '점심 이유식',
-        'content': '점심 식사 시간이에요. 새로운 식감을 하루 한 번만 시도해요.',
-        'hashtags': ['#성장/영양'],
-        'parent': 'mom',
-        'icon': Icons.restaurant,
-        'color': Palette.mealBox,
-        'done': false,
-        'isPackageActivity': false,
-      },
-      {
-        'time': '18:30',
-        'title': '목욕 & 양치놀이',
-        'content': '저녁 활동을 마무리하며 목욕해 주세요',
-        'hashtags': ['#면역/위생 습관'],
-        'parent': 'dad',
-        'icon': Icons.bathtub,
-        'color': Palette.washBox,
-        'done': false,
-        'isPackageActivity': false,
-      },
-      {
-        'time': '19:30',
-        'title': '책 읽기 & 차분한 놀이',
-        'content': '짧은 그림책을 읽어주며 차분히 마무리해요',
-        'hashtags': ['#언어 발달', '#정서 안정'],
-        'parent': 'all',
-        'icon': Icons.menu_book,
-        'color': Palette.schoolBox,
-        'done': false,
-        'isPackageActivity': false,
-      },
-      {
-        'time': '20:00',
-        'title': '취침 준비',
-        'content': '잠자기 전 차분한 분위기를 만들어주세요',
-        'hashtags': ['#수면유도'],
-        'parent': 'all',
-        'icon': Icons.bed,
-        'color': Palette.schoolBox,
-        'done': false,
-        'isPackageActivity': false,
-      },
-      {
-        'time': '21:00',
-        'title': '취침',
-        'content': '오늘 하루가 끝났어요 아기를 재워주세요',
-        'hashtags': ['#마무리'],
-        'parent': 'all',
-        'icon': Icons.nightlight,
-        'color': Palette.schoolBox,
-        'done': false,
-        'isPackageActivity': false,
-      },
-    ];
+    return Consumer<TodoProvider>(
+      builder: (context, todoProvider, _) {
+        if (_isLoading) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24.0),
+              child: CircularProgressIndicator(),
+            ),
+          );
+        }
 
-    // 선택된 부모에 따라 필터링
-    final filteredItems = _selectedParent == 'all'
-        ? allItems
-        : allItems.where((item) {
-            final parent = item['parent'] as String;
-            return parent == 'all' || parent == _selectedParent;
-          }).toList();
+        // Firestore에서 로드한 루틴 추천 데이터 사용
+        final allItems = todoProvider.routineItems;
+        
+        // 루틴 데이터가 없으면 빈 화면 또는 기본 메시지 표시
+        if (allItems.isEmpty) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24.0),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.inbox_outlined, size: 64, color: Palette.greyText),
+                  const SizedBox(height: 16),
+                  Text(
+                    '오늘의 루틴이 없습니다',
+                    style: TextStyle(
+                      fontSize: 16,
+                      color: Palette.greyText,
+                      fontFamily: AppFonts.primaryFont,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'AI 루틴 추천을 받아보세요',
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: Palette.greyText,
+                      fontFamily: AppFonts.primaryFont,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  ElevatedButton.icon(
+                    onPressed: _isLoading ? null : _requestRoutineRecommendation,
+                    icon: _isLoading 
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.auto_awesome, size: 20),
+                    label: Text(
+                      _isLoading ? '추천 받는 중...' : 'AI 루틴 추천 받기',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
+                        fontFamily: AppFonts.primaryFont,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Palette.mainRed,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
 
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      itemCount: filteredItems.length,
-      itemBuilder: (context, index) {
-        final item = filteredItems[index];
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: GestureDetector(
-            onTap: () => _showCompletionPopup(item['title'] as String),
-            child: _buildTodoCard(item),
-          ),
+        // 선택된 부모에 따라 필터링
+        final filteredItems = _selectedParent == 'all'
+            ? allItems
+            : allItems.where((item) {
+                final parent = item['parent'] as String;
+                return parent == 'all' || parent == _selectedParent;
+              }).toList();
+
+        return ListView.builder(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          itemCount: filteredItems.length,
+          itemBuilder: (context, index) {
+            final item = filteredItems[index];
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: GestureDetector(
+                onTap: () {
+                  // 완료 상태 토글
+                  todoProvider.toggleRoutineItemDone(
+                    allItems.indexOf(item),
+                  );
+                  _showCompletionPopup(item['title'] as String);
+                },
+                child: _buildTodoCard(item),
+              ),
+            );
+          },
         );
       },
     );
