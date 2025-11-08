@@ -35,6 +35,22 @@ class _TodoPageState extends State<TodoPage> {
     // 예시 데이터 자동 로드 제거
   }
 
+  /// 현재 날짜 정보 가져오기
+  int _getDay() {
+    return DateTime.now().day;
+  }
+
+  String _getDayOfWeek() {
+    final now = DateTime.now();
+    final weekdays = ['월요일', '화요일', '수요일', '목요일', '금요일', '토요일', '일요일'];
+    return weekdays[now.weekday - 1];
+  }
+
+  String _getMonthYear() {
+    final now = DateTime.now();
+    return DateFormat('M월 yyyy', 'ko_KR').format(now);
+  }
+
   /// AI 루틴 추천 받기 (하루 일정 생성)
   Future<void> _requestRoutineRecommendation() async {
     setState(() => _isLoading = true);
@@ -99,7 +115,7 @@ class _TodoPageState extends State<TodoPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '15',
+                '${_getDay()}',
                 style: TextStyle(
                   fontSize: 40,
                   fontWeight: FontWeight.bold,
@@ -112,7 +128,7 @@ class _TodoPageState extends State<TodoPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '목요일',
+                    _getDayOfWeek(),
                     style: TextStyle(
                       fontSize: 14,
                       color: Palette.greyText,
@@ -121,7 +137,7 @@ class _TodoPageState extends State<TodoPage> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '6월 2025',
+                    _getMonthYear(),
                     style: TextStyle(
                       fontSize: 14,
                       color: Palette.greyText,
@@ -263,18 +279,24 @@ class _TodoPageState extends State<TodoPage> {
   }
 
   Widget _buildCalendarBar() {
+    final now = DateTime.now();
+    final today = now.day;
+    final weekday = now.weekday; // 1=월요일, 7=일요일
+    
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: List.generate(7, (index) {
-          final dates = ['12', '13', '14', '15', '16', '17', '18'];
-          final week = ['월', '화', '수', '목', '금', '토', '일'];
-          final isSelected = index == 3; // 예: 목요일 선택됨
+          final targetDate = now.add(Duration(days: index - (weekday - 1)));
+          final date = targetDate.day.toString();
+          final weekdays = ['월', '화', '수', '목', '금', '토', '일'];
+          final week = weekdays[index];
+          final isSelected = targetDate.day == today && targetDate.month == now.month && targetDate.year == now.year;
 
           return CalendarDayItem(
-            date: dates[index],
-            week: week[index],
+            date: date,
+            week: week,
             isSelected: isSelected,
           );
         }),
@@ -623,65 +645,109 @@ class _TodoPageState extends State<TodoPage> {
             .map((id) => packageIdToName[id] ?? id)
             .toList();
 
-        return ListView.builder(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          itemCount: filteredItems.length + (packageNames.isNotEmpty ? 1 : 0),
-          itemBuilder: (context, index) {
-            // 첫 번째 아이템이 패키지 헤더인 경우
-            if (index == 0 && packageNames.isNotEmpty) {
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 12, top: 8),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFF4F2),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: Palette.mainRed.withOpacity(0.3),
-                      width: 1,
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.auto_awesome,
-                        size: 18,
-                        color: Palette.mainRed,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '${packageNames.join(" + ")}으로 생성된 일정',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: Palette.mainRed,
-                          fontFamily: AppFonts.primaryFont,
+        return Column(
+          children: [
+            // 일정 생성/재생성 버튼 (상단 고정)
+            if (routineItems.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _isLoading ? null : _requestRoutineRecommendation,
+                        icon: _isLoading
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.refresh, size: 18),
+                        label: Text(
+                          _isLoading ? '일정 생성 중...' : '일정 다시 생성하기',
+                          style: TextStyle(
+                            fontFamily: AppFonts.primaryFont,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: _isLoading ? Palette.greyText : Palette.mainRed,
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          side: BorderSide(color: Palette.mainRed),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              );
-            }
-            
-            // 실제 아이템 인덱스 조정
-            final itemIndex = packageNames.isNotEmpty ? index - 1 : index;
-            final item = filteredItems[itemIndex];
-            
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: GestureDetector(
-                onTap: () {
-                  // 완료 상태 토글
-                  todoProvider.toggleRoutineItemDone(
-                    allItems.indexOf(item),
-                  );
-                  _showCompletionPopup(item['title'] as String);
-                },
-                child: _buildTodoCard(item),
               ),
-            );
-          },
+            // 일정 리스트
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                itemCount: filteredItems.length + (packageNames.isNotEmpty ? 1 : 0),
+                itemBuilder: (context, index) {
+                  // 첫 번째 아이템이 패키지 헤더인 경우
+                  if (index == 0 && packageNames.isNotEmpty) {
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12, top: 8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFF4F2),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: Palette.mainRed.withOpacity(0.3),
+                            width: 1,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.auto_awesome,
+                              size: 18,
+                              color: Palette.mainRed,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              '${packageNames.join(" + ")}으로 생성된 일정',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: Palette.mainRed,
+                                fontFamily: AppFonts.primaryFont,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }
+                  
+                  // 실제 아이템 인덱스 조정
+                  final itemIndex = packageNames.isNotEmpty ? index - 1 : index;
+                  final item = filteredItems[itemIndex];
+                  
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: GestureDetector(
+                      onTap: () {
+                        // 완료 상태 토글
+                        todoProvider.toggleRoutineItemDone(
+                          allItems.indexOf(item),
+                        );
+                        _showCompletionPopup(item['title'] as String);
+                      },
+                      child: _buildTodoCard(item),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
         );
       },
     );
