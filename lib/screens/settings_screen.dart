@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:intl/intl.dart';
 import '../theme/palette.dart';
 import '../theme/fonts.dart';
 import '../utils/page_transitions.dart';
@@ -26,6 +27,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String? spouseName;
   String? userName;
   String? userEmail;
+  String? childName;
+  DateTime? childBirthDate;
+  String? childGender;
+  String? childFeature;
   String? appliedPackage = '맞벌이 부모 팩'; // 현재 적용된 팩 (임시 데이터)
   int points = 340; // 보유 포인트 (임시 데이터)
   final AuthService _authService = AuthService();
@@ -40,14 +45,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid != null) {
       try {
-        final doc = await FirebaseFirestore.instance.collection('users').doc(uid).get();
-        final data = doc.data();
-        if (data != null && mounted) {
+        // 사용자 정보 로드
+        final userDoc = await FirebaseFirestore.instance.collection('users').doc(uid).get();
+        final userData = userDoc.data();
+        if (userData != null && mounted) {
           setState(() {
-            inviteCode = data['inviteCode'] as String?;
-            spouseName = data['spouseName'] as String?;
-            userName = data['name'] as String?;
+            inviteCode = userData['inviteCode'] as String?;
+            spouseName = userData['spouseName'] as String?;
+            userName = userData['name'] as String?;
             userEmail = FirebaseAuth.instance.currentUser?.email;
+          });
+        }
+
+        // 아이 정보 로드
+        final childDoc = await FirebaseFirestore.instance.collection('children').doc(uid).get();
+        final childData = childDoc.data();
+        if (childData != null && mounted) {
+          setState(() {
+            childName = childData['name'] as String?;
+            childGender = childData['gender'] as String?;
+            final birthDateTimestamp = childData['birthDate'] as Timestamp?;
+            if (birthDateTimestamp != null) {
+              childBirthDate = birthDateTimestamp.toDate();
+            }
+            // 나이 계산
+            if (childBirthDate != null) {
+              final now = DateTime.now();
+              int ageMonth = 0;
+              if (childBirthDate!.isBefore(now)) {
+                ageMonth = ((now.year - childBirthDate!.year) * 12) + 
+                           (now.month - childBirthDate!.month);
+                if (now.day < childBirthDate!.day) {
+                  ageMonth--;
+                }
+              }
+              childFeature = '${ageMonth}개월';
+            }
           });
         }
       } catch (e) {
@@ -58,10 +91,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final childName = '하린';
-    final childAge = '21개월';
-    final childGender = '여아';
-    final childFeature = '요즘 숟가락을 스스로 잡아요!';
+    // 나이 계산
+    String childAge = '';
+    if (childBirthDate != null) {
+      final now = DateTime.now();
+      int ageMonth = 0;
+      if (childBirthDate!.isBefore(now)) {
+        ageMonth = ((now.year - childBirthDate!.year) * 12) + 
+                   (now.month - childBirthDate!.month);
+        if (now.day < childBirthDate!.day) {
+          ageMonth--;
+        }
+      }
+      childAge = '$ageMonth개월';
+    }
 
     return Scaffold(
       backgroundColor: Palette.background,
@@ -101,7 +144,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _buildPartnerConnectionCard(),
             const SizedBox(height: 16),
             // 아이 정보 카드
-            _buildChildInfoCard(childName, childAge, childGender, childFeature),
+            _buildChildInfoCard(
+              childName ?? '로딩 중...',
+              childAge.isNotEmpty ? childAge : '로딩 중...',
+              childGender ?? '',
+              childFeature ?? '로딩 중...',
+            ),
             const SizedBox(height: 16),
             // 확장팩 관리 카드
             _buildPackageCard(appliedPackage),
@@ -219,9 +267,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
           // 로그아웃 버튼
           OutlinedButton(
             onPressed: () async {
-              await _authService.logout();
-              // AuthGate가 자동으로 StartScreen으로 이동시킴
-              // Navigator는 필요 없음 (AuthGate가 처리)
+              // 로그아웃 확인 다이얼로그
+              final shouldLogout = await showDialog<bool>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: const Text('로그아웃'),
+                  content: const Text('정말 로그아웃 하시겠습니까?'),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pop(false),
+                      child: const Text('취소'),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pop(true),
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.red,
+                      ),
+                      child: const Text('로그아웃'),
+                    ),
+                  ],
+                ),
+              );
+
+              if (shouldLogout == true) {
+                try {
+                  await _authService.logout();
+                  // AuthGate가 자동으로 StartScreen으로 이동시킴
+                  // Navigator는 필요 없음 (AuthGate가 처리)
+                } catch (e) {
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('로그아웃 중 오류가 발생했습니다: $e'),
+                        backgroundColor: Colors.red,
+                        behavior: SnackBarBehavior.floating,
+                      ),
+                    );
+                  }
+                }
+              }
             },
             style: OutlinedButton.styleFrom(
               side: BorderSide(color: Colors.grey[300]!),
@@ -403,7 +487,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               OutlinedButton(
                 onPressed: () {
-                  // 정보 수정 페이지로 이동
+                  _showEditChildInfoDialog();
                 },
                 style: OutlinedButton.styleFrom(
                   side: BorderSide(color: const Color(0xFFFFE8E8)),
@@ -426,24 +510,208 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 12),
           Text(
-            '$name·$age $gender',
+            (name.isNotEmpty && age.isNotEmpty)
+                ? '$name·$age ${gender.isNotEmpty ? gender : ''}'
+                : '아이 정보를 입력해주세요',
             style: TextStyle(
               fontFamily: AppFonts.primaryFont,
               fontSize: 16,
               color: Palette.black,
             ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            '"$feature"',
-            style: TextStyle(
-              fontFamily: AppFonts.primaryFont,
-              fontSize: 14,
-              color: Palette.greyText,
-              fontStyle: FontStyle.italic,
+          if (feature.isNotEmpty && feature != '로딩 중...')
+            ...[
+              const SizedBox(height: 8),
+              Text(
+                '"$feature"',
+                style: TextStyle(
+                  fontFamily: AppFonts.primaryFont,
+                  fontSize: 14,
+                  color: Palette.greyText,
+                  fontStyle: FontStyle.italic,
+                ),
+              ),
+            ],
+        ],
+      ),
+    );
+  }
+
+  void _showEditChildInfoDialog() {
+    final nameController = TextEditingController(text: childName ?? '');
+    DateTime? selectedBirthDate = childBirthDate;
+    String? selectedGender = childGender;
+    bool isSaving = false;
+
+    showDialog(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('아이 정보 수정'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // 아이 이름
+                TextField(
+                  controller: nameController,
+                  decoration: const InputDecoration(
+                    labelText: '아이 이름',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                
+                // 생년월일
+                GestureDetector(
+                  onTap: () async {
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate: selectedBirthDate ?? DateTime.now().subtract(const Duration(days: 365)),
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime.now(),
+                      locale: const Locale('ko', 'KR'),
+                    );
+                    if (picked != null) {
+                      setDialogState(() {
+                        selectedBirthDate = picked;
+                      });
+                    }
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: Colors.grey),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.calendar_today),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Text(
+                            selectedBirthDate != null
+                                ? DateFormat('yyyy년 MM월 dd일').format(selectedBirthDate!)
+                                : '생년월일 선택',
+                            style: TextStyle(
+                              color: selectedBirthDate != null ? Colors.black : Colors.grey,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                
+                // 성별
+                DropdownButtonFormField<String>(
+                  value: selectedGender,
+                  decoration: const InputDecoration(
+                    labelText: '성별',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: '남아', child: Text('남아')),
+                    DropdownMenuItem(value: '여아', child: Text('여아')),
+                  ],
+                  onChanged: (value) {
+                    setDialogState(() {
+                      selectedGender = value;
+                    });
+                  },
+                ),
+              ],
             ),
           ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: isSaving ? null : () => Navigator.of(context).pop(),
+              child: const Text('취소'),
+            ),
+            TextButton(
+              onPressed: isSaving ? null : () async {
+                if (nameController.text.trim().isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('아이 이름을 입력해주세요')),
+                  );
+                  return;
+                }
+                if (selectedBirthDate == null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('생년월일을 선택해주세요')),
+                  );
+                  return;
+                }
+
+                setDialogState(() {
+                  isSaving = true;
+                });
+
+                try {
+                  final uid = FirebaseAuth.instance.currentUser?.uid;
+                  if (uid == null) {
+                    throw Exception('로그인이 필요합니다');
+                  }
+
+                  // 나이 계산
+                  final now = DateTime.now();
+                  int ageMonth = 0;
+                  if (selectedBirthDate!.isBefore(now)) {
+                    ageMonth = ((now.year - selectedBirthDate!.year) * 12) + 
+                               (now.month - selectedBirthDate!.month);
+                    if (now.day < selectedBirthDate!.day) {
+                      ageMonth--;
+                    }
+                  }
+
+                  // Firestore 업데이트
+                  await FirebaseFirestore.instance.collection('children').doc(uid).update({
+                    'name': nameController.text.trim(),
+                    'birthDate': Timestamp.fromDate(selectedBirthDate!),
+                    'ageMonth': ageMonth,
+                    if (selectedGender != null) 'gender': selectedGender,
+                    'updatedAt': FieldValue.serverTimestamp(),
+                  });
+
+                  if (context.mounted) {
+                    Navigator.of(context).pop();
+                    _loadUserData(); // 데이터 새로고침
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('아이 정보가 수정되었습니다'),
+                        backgroundColor: Colors.green,
+                      ),
+                    );
+                  }
+                } catch (e) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('수정 실패: $e'),
+                        backgroundColor: Colors.red,
+                      ),
+                    );
+                  }
+                } finally {
+                  if (context.mounted) {
+                    setDialogState(() {
+                      isSaving = false;
+                    });
+                  }
+                }
+              },
+              child: isSaving
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('저장'),
+            ),
+          ],
+        ),
       ),
     );
   }
