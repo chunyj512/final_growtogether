@@ -192,6 +192,15 @@ class _DiaryPreviewScreenState extends State<DiaryPreviewScreen> {
                 color: Palette.mainRed,
               ),
             ),
+            const SizedBox(height: 4),
+            Text(
+              DateFormat('yyyy년 M월 d일 EEEE', 'ko_KR').format(DateTime.now()),
+              style: TextStyle(
+                fontFamily: AppFonts.primaryFont,
+                fontSize: 14,
+                color: Palette.greyText,
+              ),
+            ),
             const SizedBox(height: 8),
             Text(
               'STEP 04: 추가로 남기고 싶은 기록이 있나요?',
