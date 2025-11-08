@@ -79,6 +79,9 @@ Thumbs.db
 
 # Node modules
 node_modules/
+**/node_modules/
+api/node_modules/
+functions/node_modules/
 
 # Backup files
 *.backup
@@ -95,3 +98,25 @@ PACKAGE_INTEGRATION_GUIDE.md
 GPT_ROUTINE_RECOMMENDATION_GUIDE.md
 FIREBASE_SECRETS.md
 FUNCTIONS_SETUP.md
+TEMPLATE_*.md
+
+# Build outputs
+build/
+public/
+.firebase_backup/
+
+# Flutter web build artifacts
+*.dart.js
+*.dart.js.map
+*.js.map
+*.wasm
+*.symbols
+*.bin
+flutter_bootstrap.js
+flutter_service_worker.js
+main.dart.js
+canvaskit/
+
+# Lock files (선택적 - 팀 협업 시에는 포함할 수도 있음)
+# package-lock.json
+# pubspec.lock

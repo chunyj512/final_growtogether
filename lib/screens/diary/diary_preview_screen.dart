@@ -294,7 +294,7 @@ class _DiaryPreviewScreenState extends State<DiaryPreviewScreen> {
                         color: Palette.black,
                         height: 1.6,
                       ),
-                    ),
+              ),
             ),
             const SizedBox(height: 32),
           ],
