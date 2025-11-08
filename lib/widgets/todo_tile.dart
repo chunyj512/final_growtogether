@@ -1,10 +1,12 @@
 /// file: lib/widgets/todo_tile.dart
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../theme/palette.dart';
 import '../theme/fonts.dart';
+import '../providers/todo_provider.dart';
 import '../screens/todo/activity_detail_modal.dart';
 
 /// 하나의 투두를 시간/제목과 함께 표시하고,
@@ -30,10 +32,12 @@ class TodoTile extends StatelessWidget {
   }
 
   Future<void> _toggleDone(BuildContext context, bool done) async {
+    final provider = context.read<TodoProvider>();
     final String? id = todo['id']?.toString();
 
     if (id == null || id.isEmpty) {
-      // Firestore 문서 id가 없으면 서버 반영 불가
+      // Firestore 문서 id가 없으면 서버 반영 불가 → 전체 새로고침만 시도
+      await provider.refreshForUser(ownerUid);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('동기화 후 다시 시도해 주세요.')),
@@ -43,7 +47,6 @@ class TodoTile extends StatelessWidget {
     }
 
     try {
-      // TODO: routine_recommendations 기반으로 변경 필요
       // Firestore 업데이트
       await FirebaseFirestore.instance
           .collection('users')
@@ -55,12 +58,8 @@ class TodoTile extends StatelessWidget {
         'updatedAt': FieldValue.serverTimestamp(),
       });
 
-      // TODO: routine_recommendations 기반 새로고침으로 변경 필요
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('완료 상태가 변경되었습니다.')),
-        );
-      }
+      // 서버 권위로 재로딩
+      await provider.refreshForUser(ownerUid);
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -71,6 +70,7 @@ class TodoTile extends StatelessWidget {
   }
 
   Future<void> _deleteTodo(BuildContext context) async {
+    final provider = context.read<TodoProvider>();
     final String? id = todo['id']?.toString();
 
     final confirmed = await showDialog<bool>(
@@ -95,7 +95,8 @@ class TodoTile extends StatelessWidget {
     if (confirmed != true) return;
 
     if (id == null || id.isEmpty) {
-      // 문서 id가 없으면 서버 삭제 불가
+      // 문서 id가 없으면 서버 삭제 불가 → 전체 새로고침만 시도
+      await provider.refreshForUser(ownerUid);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('동기화 후 다시 시도해 주세요.')),
@@ -105,7 +106,6 @@ class TodoTile extends StatelessWidget {
     }
 
     try {
-      // TODO: routine_recommendations 기반으로 변경 필요
       await FirebaseFirestore.instance
           .collection('users')
           .doc(ownerUid)
@@ -113,7 +113,8 @@ class TodoTile extends StatelessWidget {
           .doc(id)
           .delete();
 
-      // TODO: routine_recommendations 기반 새로고침으로 변경 필요
+      await provider.refreshForUser(ownerUid);
+
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('삭제했어요.')),

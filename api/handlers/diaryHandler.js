@@ -29,12 +29,12 @@ exports.generateDiary = onRequest(
     if (req.method === 'OPTIONS') return res.status(204).send('');
 
     try {
-      const {childId, date, selectedTimes, userNote} = req.body;
+      const {childId, date, selectedTimes, userNote, activities} = req.body;
       if (!childId || !date) {
         return res.status(400).json({error: 'childId and date are required'});
       }
 
-      const result = await generateDiary(childId, date, selectedTimes, userNote);
+      const result = await generateDiary(childId, date, selectedTimes, userNote, activities);
       res.json(result);
     } catch (err) {
       console.error('🔥 generateDiary error:', err);

@@ -108,6 +108,94 @@ class RoutineRepo {
     }).toList();
   }
 
+  /// 루틴 아이템들을 일정(events)으로 변환하여 저장
+  /// 
+  /// 입력:
+  /// - uid: 사용자 ID
+  /// - items: 루틴 아이템 리스트 (time, activity, tip)
+  /// - date: 날짜 (YYYY-MM-DD 형식)
+  Future<void> syncRoutinesToEvents({
+    required String uid,
+    required List<dynamic> items,
+    required String date,
+  }) async {
+    try {
+      // 날짜 파싱
+      final dateParts = date.split('-');
+      final year = int.parse(dateParts[0]);
+      final month = int.parse(dateParts[1]);
+      final day = int.parse(dateParts[2]);
+
+      // 기존 루틴 기반 일정 삭제 (중복 방지)
+      // 날짜로만 필터링한 후 메모리에서 source 필터링 (인덱스 없이 동작)
+      final existingEventsSnapshot = await _db
+          .collection('users')
+          .doc(uid)
+          .collection('events')
+          .where('start',
+              isGreaterThanOrEqualTo: Timestamp.fromDate(DateTime(year, month, day)),
+              isLessThan: Timestamp.fromDate(DateTime(year, month, day + 1)))
+          .get();
+
+      // 메모리에서 source가 'routine'인 것만 필터링
+      final existingEvents = existingEventsSnapshot.docs
+          .where((doc) => doc.data()['source'] == 'routine')
+          .toList();
+
+      final batch = _db.batch();
+      for (var doc in existingEvents) {
+        batch.delete(doc.reference);
+      }
+      if (existingEvents.isNotEmpty) {
+        await batch.commit();
+      }
+
+      // 새로운 일정 생성
+      final eventsBatch = _db.batch();
+      for (var item in items) {
+        final timeStr = (item['time'] ?? '').toString();
+        final activity = (item['activity'] ?? '').toString();
+        final tip = (item['tip'] ?? '').toString();
+
+        if (timeStr.isEmpty || activity.isEmpty) continue;
+
+        // 시간 파싱 (예: "09:30", "9:30", "09시 30분" 등)
+        final timeMatch = RegExp(r'(\d{1,2})[:시](\d{1,2})?').firstMatch(timeStr);
+        if (timeMatch == null) continue;
+
+        final hour = int.tryParse(timeMatch.group(1) ?? '') ?? 0;
+        final minute = int.tryParse(timeMatch.group(2) ?? '') ?? 0;
+
+        final start = DateTime(year, month, day, hour, minute);
+        final end = start.add(const Duration(hours: 1)); // 기본 1시간
+
+        final eventRef = _db
+            .collection('users')
+            .doc(uid)
+            .collection('events')
+            .doc();
+
+        eventsBatch.set(eventRef, {
+          'title': activity,
+          'content': tip.isNotEmpty ? tip : activity,
+          'location': '',
+          'parent': 'all',
+          'start': Timestamp.fromDate(start),
+          'end': Timestamp.fromDate(end),
+          'source': 'routine', // 루틴에서 생성된 일정임을 표시
+          'createdAt': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      }
+
+      await eventsBatch.commit();
+      print('✅ [RoutineRepo] 루틴을 일정으로 동기화 완료: ${items.length}개');
+    } catch (e) {
+      print('❌ [RoutineRepo] 루틴 일정 동기화 실패: $e');
+      rethrow;
+    }
+  }
+
   /// routine_recommendations 문서에 패키지 정보를 보장
   Future<void> ensureRoutinePackages({
     required String childId,

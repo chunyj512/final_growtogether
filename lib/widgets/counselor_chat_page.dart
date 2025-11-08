@@ -5,6 +5,7 @@ import 'package:growtogether/widgets/todo_recommend_popup.dart';
 import 'package:provider/provider.dart';
 import 'package:growtogether/providers/todo_provider.dart';
 import 'package:growtogether/utils/gpt_utils.dart';
+import 'package:growtogether/providers/calendar_provider.dart';
 import 'package:growtogether/screens/calendar/add_schedule_bottom_screen.dart';
 import 'package:growtogether/screens/home/home_page.dart';
 import 'package:growtogether/screens/calendar/calendar_screen.dart';
@@ -404,33 +405,7 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
 
                     // 빈 시간대 추천 (오늘 날짜 기준)
                     final today = DateTime.now();
-                    final dateStr = DateFormat('yyyy-MM-dd').format(today);
-                    final user = FirebaseAuth.instance.currentUser;
-                    
-                    // routine_recommendations에서 오늘 일정 가져오기
-                    List<String> existingTimes = [];
-                    if (user != null) {
-                      try {
-                        final routineData = await _routineRepo.getRoutineRecommendation(
-                          childId: user.uid,
-                          date: dateStr,
-                        );
-                        if (routineData != null && routineData['items'] != null) {
-                          final items = routineData['items'] as List<dynamic>;
-                          existingTimes = items.map((item) {
-                            final timeStr = (item['time'] ?? '').toString();
-                            final match = RegExp(r'(\d{1,2})[:시](\d{1,2})?').firstMatch(timeStr);
-                            if (match != null) {
-                              final hour = int.tryParse(match.group(1) ?? '') ?? 0;
-                              return hour.toString();
-                            }
-                            return '';
-                          }).where((h) => h.isNotEmpty).toList();
-                        }
-                      } catch (e) {
-                        print('일정 로드 실패: $e');
-                      }
-                    }
+                    final calendarEvents = context.read<CalendarProvider>().getEventsForDay(today);
                     
                     // 간단한 시간 추천: 오전 10시 또는 오후 2시
                     TimeOfDay? suggestedStart;
@@ -438,7 +413,10 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
                     
                     // 오전 10시가 비어있으면 추천
                     final morningTime = TimeOfDay(hour: 10, minute: 0);
-                    final hasMorningConflict = existingTimes.contains('10');
+                    final hasMorningConflict = calendarEvents.any((e) {
+                      final eventTime = e.date;
+                      return eventTime.hour == 10;
+                    });
                     
                     if (!hasMorningConflict) {
                       suggestedStart = morningTime;
@@ -490,39 +468,16 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
 
                     // 빈 시간대 추천
                     final today = DateTime.now();
-                    final dateStr = DateFormat('yyyy-MM-dd').format(today);
-                    final user = FirebaseAuth.instance.currentUser;
-                    
-                    // routine_recommendations에서 오늘 일정 가져오기
-                    List<String> existingTimes = [];
-                    if (user != null) {
-                      try {
-                        final routineData = await _routineRepo.getRoutineRecommendation(
-                          childId: user.uid,
-                          date: dateStr,
-                        );
-                        if (routineData != null && routineData['items'] != null) {
-                          final items = routineData['items'] as List<dynamic>;
-                          existingTimes = items.map((item) {
-                            final timeStr = (item['time'] ?? '').toString();
-                            final match = RegExp(r'(\d{1,2})[:시](\d{1,2})?').firstMatch(timeStr);
-                            if (match != null) {
-                              final hour = int.tryParse(match.group(1) ?? '') ?? 0;
-                              return hour.toString();
-                            }
-                            return '';
-                          }).where((h) => h.isNotEmpty).toList();
-                        }
-                      } catch (e) {
-                        print('일정 로드 실패: $e');
-                      }
-                    }
+                    final calendarEvents = context.read<CalendarProvider>().getEventsForDay(today);
                     
                     TimeOfDay? suggestedStart;
                     TimeOfDay? suggestedEnd;
                     
                     final morningTime = TimeOfDay(hour: 10, minute: 0);
-                    final hasMorningConflict = existingTimes.contains('10');
+                    final hasMorningConflict = calendarEvents.any((e) {
+                      final eventTime = e.date;
+                      return eventTime.hour == 10;
+                    });
                     
                     if (!hasMorningConflict) {
                       suggestedStart = morningTime;
