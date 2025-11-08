@@ -1,17 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../theme/palette.dart';
 import '../theme/fonts.dart';
+import '../repos/diary_repo.dart';
 
 class DiaryPreviewScreen extends StatefulWidget {
   final List<Map<String, dynamic>> selectedActivities;
   final String additionalNote;
   final List<String> selectedTags;
+  final String generatedDiary;
+  final int pointsToUse;
 
   const DiaryPreviewScreen({
     super.key,
     required this.selectedActivities,
     required this.additionalNote,
     required this.selectedTags,
+    required this.generatedDiary,
+    this.pointsToUse = 50,
   });
 
   @override
@@ -21,22 +27,144 @@ class DiaryPreviewScreen extends StatefulWidget {
 class _DiaryPreviewScreenState extends State<DiaryPreviewScreen> {
   int _regenerateCount = 0;
   final int _maxRegenerate = 3;
+  bool _isRegenerating = false;
+  bool _isSaving = false;
+  String _currentDiary = '';
+  int _currentPointsToUse = 50;
+  final DiaryRepo _diaryRepo = DiaryRepo();
 
-  // 생성된 일기 내용 (실제로는 AI로 생성되지만 여기서는 샘플 데이터)
-  final String _generatedDiary = '''오늘 아침 7시, 아이는 밝은 웃음과 함께 눈을 떴습니다.
-기저귀를 갈아줄 때 발을 차며 장난을 쳤고, 아침 식사 시간에는 스스로 숟가락을 잡으려는 시도를 여러 번 했습니다. 아직은 흘리는 양이 많았지만, 스스로 해보려는 모습이 무척 대견했어요.
-9시쯤에는 블록 놀이를 하며 집중력을 보였고, 블록을 두 개 이상 쌓아 올리며 성취감을 느낀 듯 환하게 웃었습니다.
-낮잠을 1시간 정도 잔 뒤에는 산책을 나가 맑은 바람을 맞으며 다양한 소리를 듣고, 새와 나무를 가리키며 관심을 표현했어요.
-저녁에는 부모님과 그림책을 읽으며 하루를 마무리했습니다.''';
+  @override
+  void initState() {
+    super.initState();
+    _currentDiary = widget.generatedDiary;
+    _currentPointsToUse = widget.pointsToUse;
+  }
 
-  final List<String> _emotions = ['성취감', '호기심', '만족스러움', '차분함'];
+  Future<void> _saveDiary() async {
+    if (_isSaving) return;
 
-  final List<String> _growthPoints = [
-    '자립심 발달: 숟가락을 스스로 잡으려는 시도가 늘었어요.',
-    '집중력 향상: 블록 놀이에서 전보다 긴 시간 집중했어요.',
-    '관심 표현: 산책 중 사물을 가리키며 표현하려 했어요.',
-    '정서 안정: 부모와 함께하는 책 읽기에 차분하게 집중했어요.',
-  ];
+    setState(() {
+      _isSaving = true;
+    });
+
+    try {
+      // TODO: 실제 childId를 가져와야 함 (현재는 테스트용)
+      const childId = 'test_child';
+      final date = DateFormat('yyyy-MM-dd').format(DateTime.now());
+
+      print('💾 [DiaryPreviewScreen] 일기 저장 시작');
+
+      await _diaryRepo.saveDiary(
+        childId: childId,
+        date: date,
+        content: _currentDiary,
+        selectedActivities: widget.selectedActivities,
+        additionalNote: widget.additionalNote,
+        selectedTags: widget.selectedTags,
+        pointsUsed: _currentPointsToUse,
+      );
+
+      print('✅ [DiaryPreviewScreen] 일기 저장 성공');
+
+      if (mounted) {
+        Navigator.popUntil(context, (route) => route.isFirst);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('일기가 저장되었습니다.'),
+            backgroundColor: Palette.mainRed,
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+    } catch (e) {
+      print('❌ [DiaryPreviewScreen] 일기 저장 실패: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('일기 저장 실패: ${e.toString().replaceAll('Exception: ', '')}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSaving = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _regenerateDiary() async {
+    if (_regenerateCount >= _maxRegenerate) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('다시 생성은 최대 $_maxRegenerate번까지 가능합니다.'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _isRegenerating = true;
+    });
+
+    try {
+      // 선택된 활동들에서 시간 추출
+      final selectedTimes = widget.selectedActivities
+          .map((activity) => activity['time'] as String?)
+          .where((time) => time != null)
+          .cast<String>()
+          .toList();
+
+      // TODO: 실제 childId를 가져와야 함 (현재는 테스트용)
+      const childId = 'test_child';
+      final date = DateFormat('yyyy-MM-dd').format(DateTime.now());
+
+      print('🔄 [DiaryPreviewScreen] 일기 다시 생성 시작');
+
+      final repo = DiaryRepo();
+      final result = await repo.generateDiary(
+        childId: childId,
+        date: date,
+        selectedTimes: selectedTimes.isNotEmpty ? selectedTimes : null,
+        userNote: widget.additionalNote.isNotEmpty ? widget.additionalNote : null,
+      );
+
+      print('✅ [DiaryPreviewScreen] 일기 다시 생성 성공');
+
+      if (mounted) {
+        setState(() {
+          _isRegenerating = false;
+          _regenerateCount++;
+          _currentDiary = result['preview'] as String? ?? '';
+          _currentPointsToUse = result['pointsToUse'] as int? ?? 50;
+        });
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('일기가 다시 생성되었습니다.'),
+            backgroundColor: Palette.mainRed,
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+    } catch (e) {
+      print('❌ [DiaryPreviewScreen] 일기 다시 생성 실패: $e');
+      if (mounted) {
+        setState(() {
+          _isRegenerating = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('일기 다시 생성 실패: ${e.toString().replaceAll('Exception: ', '')}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -102,80 +230,49 @@ class _DiaryPreviewScreenState extends State<DiaryPreviewScreen> {
             _buildSection(
               icon: Icons.lightbulb_outline,
               title: '오늘의 일기',
-              child: Text(
-                _generatedDiary,
-                style: TextStyle(
-                  fontFamily: AppFonts.primaryFont,
-                  fontSize: 14,
-                  color: Palette.black,
-                  height: 1.6,
-                ),
-              ),
-            ),
-            const SizedBox(height: 24),
-            // 오늘의 감정
-            _buildSection(
-              icon: Icons.cloud_outlined,
-              title: '오늘의 감정',
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: _emotions.map((emotion) {
-                  return Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: Palette.mainRed.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      emotion,
+              child: _isRegenerating
+                  ? const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(20.0),
+                        child: CircularProgressIndicator(
+                          valueColor: AlwaysStoppedAnimation<Color>(Palette.mainRed),
+                        ),
+                      ),
+                    )
+                  : Text(
+                      _currentDiary.isEmpty
+                          ? '일기 내용이 없습니다.'
+                          : _currentDiary,
                       style: TextStyle(
                         fontFamily: AppFonts.primaryFont,
-                        fontSize: 12,
-                        color: Palette.mainRed,
+                        fontSize: 14,
+                        color: Palette.black,
+                        height: 1.6,
                       ),
                     ),
-                  );
-                }).toList(),
-              ),
             ),
             const SizedBox(height: 24),
-            // 성장 포인트
-            _buildSection(
-              icon: Icons.eco_outlined,
-              title: '성장 포인트',
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: _growthPoints.map((point) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          width: 6,
-                          height: 6,
-                          margin: const EdgeInsets.only(top: 6, right: 8),
-                          decoration: BoxDecoration(
-                            color: Palette.mainRed,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        Expanded(
-                          child: Text(
-                            point,
-                            style: TextStyle(
-                              fontFamily: AppFonts.primaryFont,
-                              fontSize: 14,
-                              color: Palette.black,
-                              height: 1.5,
-                            ),
-                          ),
-                        ),
-                      ],
+            // 포인트 정보
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Palette.mainRed.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.stars, color: Palette.mainRed, size: 20),
+                  const SizedBox(width: 8),
+                  Text(
+                    '사용 포인트: $_currentPointsToUse',
+                    style: TextStyle(
+                      fontFamily: AppFonts.primaryFont,
+                      fontSize: 14,
+                      color: Palette.mainRed,
+                      fontWeight: FontWeight.bold,
                     ),
-                  );
-                }).toList(),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 32),
@@ -199,13 +296,8 @@ class _DiaryPreviewScreenState extends State<DiaryPreviewScreen> {
             children: [
               Expanded(
                 child: OutlinedButton(
-                  onPressed: _regenerateCount < _maxRegenerate
-                      ? () {
-                          setState(() {
-                            _regenerateCount++;
-                          });
-                          // 다시 생성 로직
-                        }
+                  onPressed: (_regenerateCount < _maxRegenerate && !_isRegenerating)
+                      ? _regenerateDiary
                       : null,
                   style: OutlinedButton.styleFrom(
                     side: BorderSide(color: Palette.greyBorder),
@@ -223,7 +315,9 @@ class _DiaryPreviewScreenState extends State<DiaryPreviewScreen> {
                           fontFamily: AppFonts.primaryFont,
                           fontSize: 14,
                           fontWeight: FontWeight.bold,
-                          color: Palette.greyText,
+                          color: _regenerateCount < _maxRegenerate
+                              ? Palette.greyText
+                              : Palette.greyBorder,
                         ),
                       ),
                       Text(
@@ -231,7 +325,9 @@ class _DiaryPreviewScreenState extends State<DiaryPreviewScreen> {
                         style: TextStyle(
                           fontFamily: AppFonts.primaryFont,
                           fontSize: 10,
-                          color: Palette.greyText,
+                          color: _regenerateCount < _maxRegenerate
+                              ? Palette.greyText
+                              : Palette.greyBorder,
                         ),
                       ),
                     ],
@@ -242,32 +338,33 @@ class _DiaryPreviewScreenState extends State<DiaryPreviewScreen> {
               Expanded(
                 flex: 2,
                 child: ElevatedButton(
-                  onPressed: () {
-                    // 일기 저장 로직
-                    Navigator.popUntil(context, (route) => route.isFirst);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('일기가 저장되었습니다.'),
-                        duration: Duration(seconds: 2),
-                      ),
-                    );
-                  },
+                  onPressed: _isSaving ? null : _saveDiary,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Palette.mainRed,
+                    disabledBackgroundColor: Palette.greyBorder,
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  child: Text(
-                    '저장하기',
-                    style: TextStyle(
-                      fontFamily: AppFonts.primaryFont,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
+                  child: _isSaving
+                      ? SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                          ),
+                        )
+                      : Text(
+                          '저장하기',
+                          style: TextStyle(
+                            fontFamily: AppFonts.primaryFont,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                        ),
                 ),
               ),
             ],
