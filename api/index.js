@@ -84,6 +84,10 @@ exports.recommendRoutine = onRequest(
         return res.status(404).json({error: 'child not found'});
       }
       const child = childDoc.data();
+      
+      // 디버깅: 패키지 정보 로그
+      console.log(`📦 [recommendRoutine] childId: ${childId}`);
+      console.log(`📦 [recommendRoutine] selectedPackages: ${JSON.stringify(child.selectedPackages || [])}`);
 
       // 기본 루틴 불러오기
       const tmplSnap = await db
@@ -101,24 +105,64 @@ exports.recommendRoutine = onRequest(
 
       // 선택된 패키지 불러오기
       const selectedPackages = child.selectedPackages || [];
-      let packageSummaries = '';
+      console.log(`📦 [recommendRoutine] 패키지 개수: ${selectedPackages.length}`);
       
+      // v2: 패키지 데이터 로드 및 통합
+      const pkgs = [];
+      let mergedWeights = {};
+      let mergedTimeBias = {morning: 1.0, afternoon: 1.0, evening: 1.0};
+      const allTagAdds = new Set();
+      const allTagRemoves = new Set();
+      const allOverrides = [];
+      const allGptHints = [];
+      let packageSummaries = '';
+
       if (selectedPackages.length > 0) {
+        console.log(`📦 [recommendRoutine] 패키지 조회 시작: ${selectedPackages.join(', ')}`);
         for (const pkgId of selectedPackages) {
           const pkgDoc = await db.collection('packages').doc(pkgId).get();
           if (pkgDoc.exists) {
             const pkgData = pkgDoc.data();
+            pkgs.push(pkgData);
+
+            // weights 통합 (곱셈)
+            if (pkgData.weights) {
+              for (const [tag, weight] of Object.entries(pkgData.weights)) {
+                mergedWeights[tag] = (mergedWeights[tag] || 1.0) * weight;
+              }
+            }
+
+            // timeBias 통합 (곱셈)
+            if (pkgData.timeBias) {
+              mergedTimeBias.morning *= (pkgData.timeBias.morning || 1.0);
+              mergedTimeBias.afternoon *= (pkgData.timeBias.afternoon || 1.0);
+              mergedTimeBias.evening *= (pkgData.timeBias.evening || 1.0);
+            }
+
+            // tagMapping 통합
+            if (pkgData.tagMapping) {
+              if (pkgData.tagMapping.add) {
+                pkgData.tagMapping.add.forEach((tag) => allTagAdds.add(tag));
+              }
+              if (pkgData.tagMapping.remove) {
+                pkgData.tagMapping.remove.forEach((tag) => allTagRemoves.add(tag));
+              }
+            }
+
+            // overrides 수집
+            if (pkgData.overrides) {
+              allOverrides.push(...pkgData.overrides);
+            }
+
+            // gptHints 수집
+            if (pkgData.gptHints) {
+              allGptHints.push(pkgData.gptHints);
+            }
+
+            // 예시 일정 포맷팅
             const examples = (pkgData.scheduleExamples || [])
               .map((e) => {
-                // scheduleExamples가 객체인 경우 time, activity, tip 추출
-                if (typeof e === 'object' && e.text) {
-                  // "오전 9:00 감각 놀이 (컵 따르기)" 형식에서 시간과 활동 추출
-                  const match = e.text.match(/(\d{1,2}:\d{2})\s+(.+)/);
-                  if (match) {
-                    return `${match[1]} ${match[2]}`;
-                  }
-                  return e.text;
-                } else if (typeof e === 'object' && e.time && e.activity) {
+                if (typeof e === 'object' && e.time && e.activity) {
                   return `${e.time} ${e.activity}${e.tip ? ` (${e.tip})` : ''}`;
                 }
                 return JSON.stringify(e);
@@ -128,18 +172,160 @@ exports.recommendRoutine = onRequest(
             packageSummaries += `
 [패키지: ${pkgData.name || pkgId}]
 - 카테고리: ${pkgData.category || ''}
-- 철학: ${pkgData.description || pkgData.philosophy || ''}
+- 철학: ${pkgData.philosophy || ''}
+- 목표: ${(pkgData.goals || []).join(', ')}
+- 금기: ${(pkgData.contraindications || []).join(', ')}
 - 예시 일정:
       ${examples || '없음'}
 `;
+            console.log(`✅ [recommendRoutine] 패키지 로드 성공: ${pkgId}`);
+          } else {
+            console.log(`⚠️ [recommendRoutine] 패키지 없음: ${pkgId}`);
           }
         }
+        console.log(`📦 [recommendRoutine] weights: ${JSON.stringify(mergedWeights)}`);
+        console.log(`📦 [recommendRoutine] timeBias: ${JSON.stringify(mergedTimeBias)}`);
+        console.log(`📦 [recommendRoutine] overrides: ${allOverrides.length}개`);
+      } else {
+        console.log(`⚠️ [recommendRoutine] 선택된 패키지 없음`);
       }
+
+      // v2: 슬롯 스코어링 및 태그 적용
+      const scoredSlots = (base.baseRoutine || []).map((slot) => {
+        const slotTime = slot.slot || '12:00';
+        const hour = parseInt(slotTime.split(':')[0]);
+        let timeBiasMultiplier = 1.0;
+        
+        // 시간대별 가중치 적용
+        if (hour >= 6 && hour < 12) {
+          timeBiasMultiplier = mergedTimeBias.morning;
+        } else if (hour >= 12 && hour < 18) {
+          timeBiasMultiplier = mergedTimeBias.afternoon;
+        } else {
+          timeBiasMultiplier = mergedTimeBias.evening;
+        }
+
+        // 태그별 가중치 적용
+        let weight = 1.0;
+        const slotTags = slot.tags || [];
+        for (const tag of slotTags) {
+          if (mergedWeights[tag]) {
+            weight *= mergedWeights[tag];
+          }
+        }
+        weight *= timeBiasMultiplier;
+
+        // 태그 추가/제거
+        const finalTags = [...slotTags];
+        allTagAdds.forEach((tag) => {
+          if (!finalTags.includes(tag)) finalTags.push(tag);
+        });
+        const filteredTags = finalTags.filter((tag) => !allTagRemoves.has(tag));
+
+        return {
+          ...slot,
+          weight,
+          tags: filteredTags,
+        };
+      });
+
+      // v2: overrides 적용
+      const applyOverrides = (slots, overrides) => {
+        const result = [...slots];
+        const inserted = new Set();
+
+        for (const override of overrides) {
+          const {when, action, item} = override;
+          if (!when || !item) continue;
+
+          const [startTime, endTime] = (when.time || '').split('~');
+          if (!startTime || !endTime) continue;
+
+          const startHour = parseInt(startTime.split(':')[0]);
+          const startMin = parseInt(startTime.split(':')[1] || '0');
+          const endHour = parseInt(endTime.split(':')[0]);
+          const endMin = parseInt(endTime.split(':')[1] || '0');
+
+          const itemTime = item.time || '12:00';
+          const itemHour = parseInt(itemTime.split(':')[0]);
+          const itemMin = parseInt(itemTime.split(':')[1] || '0');
+
+          // 시간 범위 체크
+          const itemMinutes = itemHour * 60 + itemMin;
+          const startMinutes = startHour * 60 + startMin;
+          const endMinutes = endHour * 60 + endMin;
+
+          if (itemMinutes < startMinutes || itemMinutes > endMinutes) continue;
+
+          // 태그 조건 체크
+          if (when.ifTagsAny) {
+            const slotHasTag = result.some((s) =>
+              (s.tags || []).some((t) => when.ifTagsAny.includes(t))
+            );
+            if (!slotHasTag) continue;
+          }
+
+          // 치환 또는 삽입
+          if (action === 'replace_or_insert') {
+            const idx = result.findIndex(
+              (s) => {
+                const sTime = s.slot || '12:00';
+                const sHour = parseInt(sTime.split(':')[0]);
+                const sMin = parseInt(sTime.split(':')[1] || '0');
+                const sMinutes = sHour * 60 + sMin;
+                return sMinutes >= startMinutes && sMinutes <= endMinutes;
+              }
+            );
+            if (idx >= 0) {
+              result[idx] = {...item, tags: item.tags || []};
+            } else if (!inserted.has(itemTime)) {
+              result.push({...item, tags: item.tags || []});
+              inserted.add(itemTime);
+            }
+          } else if (action === 'insert' && !inserted.has(itemTime)) {
+            result.push({...item, tags: item.tags || []});
+            inserted.add(itemTime);
+          }
+        }
+
+        // 시간순 정렬
+        return result.sort((a, b) => {
+          const aTime = a.slot || a.time || '00:00';
+          const bTime = b.slot || b.time || '00:00';
+          const aHour = parseInt(aTime.split(':')[0]);
+          const aMin = parseInt(aTime.split(':')[1] || '0');
+          const bHour = parseInt(bTime.split(':')[0]);
+          const bMin = parseInt(bTime.split(':')[1] || '0');
+          return aHour * 60 + aMin - (bHour * 60 + bMin);
+        });
+      };
+
+      const adaptedSlots = applyOverrides(scoredSlots, allOverrides);
+
+      // GPT 힌트 통합
+      const mergedGptHints = {
+        style: allGptHints.map((h) => h.style).filter(Boolean).join(', ') || '따뜻하고 실용적',
+        do: [...new Set(allGptHints.flatMap((h) => h.do || []))],
+        dont: [...new Set(allGptHints.flatMap((h) => h.dont || []))],
+        lexicon: [...new Set(allGptHints.flatMap((h) => h.lexicon || []))],
+      };
 
       // OpenAI 클라이언트 초기화 (Secrets에서 가져오기)
       const openai = new OpenAI({apiKey: OPENAI_API_KEY_SECRET.value()});
 
-      // GPT 호출 - 패키지 정보 포함
+      // GPT 호출 - v2 패키지 정보 포함
+      const adaptedRoutineText = adaptedSlots
+        .map((s) => `${s.slot || s.time || '12:00'} ${s.activity}${s.tags ? ` [${s.tags.join(', ')}]` : ''}`)
+        .join('\n');
+
+      const gptHintsText = `
+[작성 스타일]
+- 톤: ${mergedGptHints.style}
+- DO: ${mergedGptHints.do.join(', ')}
+- DON'T: ${mergedGptHints.dont.join(', ')}
+- 추천 어휘: ${mergedGptHints.lexicon.join(', ')}
+`;
+
       const prompt = `
 [정보]
 - 아이 나이: ${child.ageMonth}개월
@@ -147,12 +333,15 @@ exports.recommendRoutine = onRequest(
 ${selectedPackages.length > 0 ? `- 선택한 패키지: ${selectedPackages.join(', ')}` : ''}
 ${packageSummaries}
 
-[루틴 초안]
-${base.baseRoutine?.map((r) => `${r.slot} ${r.activity}`).join('\n') || '없음'}
+[적용된 루틴 (가중치 및 오버라이드 반영)]
+${adaptedRoutineText}
+
+${selectedPackages.length > 0 ? gptHintsText : ''}
 
 [요청]
 위 정보를 바탕으로 하루 루틴을 구성하세요.
-${selectedPackages.length > 0 ? '선택한 패키지의 철학과 예시 일정을 반영하여, 패키지의 특성을 살린 활동을 포함하세요. ' : ''}아이의 나이와 태그를 고려하고, 맞벌이 가정의 특성(등원/하원 시간 등)도 반영하세요.
+${selectedPackages.length > 0 ? '선택한 패키지의 철학, 목표, 금기 사항을 반영하고, 패키지의 특성을 살린 활동을 포함하세요. ' : ''}아이의 나이와 태그를 고려하고, 맞벌이 가정의 특성(등원/하원 시간 등)도 반영하세요.
+${selectedPackages.length > 0 ? `작성 스타일을 "${mergedGptHints.style}"로 유지하고, "${mergedGptHints.lexicon.join(', ')}" 같은 어휘를 자연스럽게 사용하세요. ` : ''}
 각 활동에 대해 따뜻하고 실용적인 한 줄 팁을 추가하세요.
 JSON 배열로 time, activity, tip 필드만 출력하세요.
 `;

@@ -110,16 +110,21 @@ async function seedAllData() {
     ageMonth: 15,
     activeTags: ['play', 'outdoor', 'language'],
     name: '테스트 아이',
+    selectedPackages: ['montessori', 'working_parent'], // 패키지 정보 추가
     createdAt: admin.firestore.FieldValue.serverTimestamp(),
   };
   
   const childRef = db.collection('children').doc('test_child');
   const childDoc = await childRef.get();
-  if (!childDoc.exists) {
+  if (childDoc.exists) {
+    // 기존 문서 업데이트 (selectedPackages 필드 추가)
+    await childRef.update({
+      selectedPackages: ['montessori', 'working_parent'],
+    });
+    console.log('✅ children/test_child 업데이트 완료! (selectedPackages 추가)');
+  } else {
     await childRef.set(testChild);
     console.log('✅ children/test_child 생성 완료!');
-  } else {
-    console.log('⏭️  children/test_child 이미 존재 (스킵)');
   }
 
   // 3. 오늘 날짜의 샘플 루틴 추천 데이터
