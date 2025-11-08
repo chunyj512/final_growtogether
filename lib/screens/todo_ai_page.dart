@@ -25,6 +25,7 @@ class _TodoAiPageState extends State<TodoAiPage> {
   bool _isLoading = false;
   String? _errorMessage;
   String? _enteredTask; // 입력된 계획 저장
+  TimeOfDay? _selectedTime; // 선택된 시간
 
   void _onSubmit() {
     final task = _controller.text.trim();
@@ -36,18 +37,68 @@ class _TodoAiPageState extends State<TodoAiPage> {
     });
   }
 
+  Future<void> _pickTime() async {
+    final initialTime = _selectedTime ?? TimeOfDay.now();
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: initialTime,
+      initialEntryMode: TimePickerEntryMode.dial,
+    );
+
+    if (picked != null) {
+      setState(() {
+        _selectedTime = picked;
+      });
+    }
+  }
+
+  String _formatSelectedTime(BuildContext context) {
+    if (_selectedTime == null) return '시간 미정';
+    final localizations = MaterialLocalizations.of(context);
+    return localizations.formatTimeOfDay(
+      _selectedTime!,
+      alwaysUse24HourFormat: true,
+    );
+  }
+
+  DateTime _buildEventDateTime() {
+    final now = DateTime.now();
+    if (_selectedTime == null) {
+      return now;
+    }
+    return DateTime(
+      now.year,
+      now.month,
+      now.day,
+      _selectedTime!.hour,
+      _selectedTime!.minute,
+    );
+  }
+
+  void _resetInput() {
+    _controller.clear();
+    setState(() {
+      _enteredTask = null;
+      _selectedTime = null;
+      _errorMessage = null;
+    });
+  }
+
   void _addTaskDirectly(String task) {
+    final timeLabel = _formatSelectedTime(context);
+    final eventDate = _buildEventDateTime();
+
     // TodoProvider에 추가 (설명 없이)
     context.read<TodoProvider>().addTodo({
       'title': task,
-      'time': '시간 미정',
+      'time': timeLabel,
     });
     
     // CalendarProvider에 추가
     context.read<CalendarProvider>().addEvent(
       CalendarEvent(
         title: task,
-        date: DateTime.now(),
+        date: eventDate,
       ),
     );
     
@@ -59,6 +110,8 @@ class _TodoAiPageState extends State<TodoAiPage> {
         duration: Duration(seconds: 2),
       ),
     );
+
+    _resetInput();
     
     Navigator.pop(context);
   }
@@ -106,10 +159,13 @@ class _TodoAiPageState extends State<TodoAiPage> {
   }
 
   void _addTaskWithDetails(String task, Map<String, dynamic> details) {
+    final timeLabel = _formatSelectedTime(context);
+    final eventDate = _buildEventDateTime();
+
     // TodoProvider에 추가 (설명 포함)
     context.read<TodoProvider>().addTodo({
       'title': task,
-      'time': '시간 미정',
+      'time': timeLabel,
       'details': details, // AI 설명 데이터 저장
     });
     
@@ -117,7 +173,7 @@ class _TodoAiPageState extends State<TodoAiPage> {
     context.read<CalendarProvider>().addEvent(
       CalendarEvent(
         title: task,
-        date: DateTime.now(),
+        date: eventDate,
       ),
     );
     
@@ -129,6 +185,8 @@ class _TodoAiPageState extends State<TodoAiPage> {
         duration: Duration(seconds: 2),
       ),
     );
+
+    _resetInput();
     
     Navigator.pop(context);
   }
@@ -310,6 +368,28 @@ class _TodoAiPageState extends State<TodoAiPage> {
                         ),
                       ),
                       const SizedBox(height: 16),
+                      OutlinedButton.icon(
+                        onPressed: _pickTime,
+                        icon: const Icon(Icons.access_time, color: Palette.mainRed),
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: Palette.mainRed),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        ),
+                        label: Text(
+                          _selectedTime == null
+                              ? '시간 선택'
+                              : '선택한 시간: ${_formatSelectedTime(context)}',
+                          style: TextStyle(
+                            fontFamily: AppFonts.primaryFont,
+                            fontSize: 14,
+                            color: Palette.mainRed,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
                       Row(
                         children: [
                           Expanded(
@@ -352,6 +432,7 @@ class _TodoAiPageState extends State<TodoAiPage> {
                     setState(() {
                       _controller.clear();
                       _enteredTask = null;
+                      _selectedTime = null;
                       _errorMessage = null;
                     });
                   },
