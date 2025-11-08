@@ -2,8 +2,19 @@ import 'package:flutter/material.dart';
 
 class AddScheduleBottomScreen extends StatefulWidget {
   final Function(Map<String, String>) onScheduleAdded;
+  final String? initialTitle;
+  final String? initialDescription;
+  final TimeOfDay? suggestedStartTime;
+  final TimeOfDay? suggestedEndTime;
 
-  const AddScheduleBottomScreen({required this.onScheduleAdded, super.key});
+  const AddScheduleBottomScreen({
+    required this.onScheduleAdded,
+    this.initialTitle,
+    this.initialDescription,
+    this.suggestedStartTime,
+    this.suggestedEndTime,
+    super.key,
+  });
 
   @override
   State<AddScheduleBottomScreen> createState() => _AddScheduleBottomScreenState();
@@ -12,29 +23,59 @@ class AddScheduleBottomScreen extends StatefulWidget {
 
 class _AddScheduleBottomScreenState extends State<AddScheduleBottomScreen> {
   final TextEditingController titleController = TextEditingController();
+  final TextEditingController descriptionController = TextEditingController();
   TimeOfDay? startTime;
   TimeOfDay? endTime;
   Set<String> selectedDays = {};
 
   final List<String> weekdays = ['월', '화', '수', '목', '금', '토', '일'];
 
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialTitle != null) {
+      titleController.text = widget.initialTitle!;
+    }
+    if (widget.initialDescription != null) {
+      descriptionController.text = widget.initialDescription!;
+    }
+    if (widget.suggestedStartTime != null) {
+      startTime = widget.suggestedStartTime;
+    }
+    if (widget.suggestedEndTime != null) {
+      endTime = widget.suggestedEndTime;
+    }
+    // 오늘 요일 기본 선택
+    final today = DateTime.now();
+    final dayIndex = today.weekday - 1; // Monday = 0
+    if (dayIndex < weekdays.length) {
+      selectedDays.add(weekdays[dayIndex]);
+    }
+  }
+
   void _submit() {
-    if (titleController.text.isEmpty || startTime == null || endTime == null || selectedDays.isEmpty) {
-      return; // 유효성 검사
+    if (titleController.text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('일정 이름을 입력해주세요')),
+      );
+      return;
     }
 
     final newSchedule = {
       'title': titleController.text,
-      'time': '${startTime!.format(context)} - ${endTime!.format(context)}',
-      'days': selectedDays.join(', ')
+      'time': startTime != null && endTime != null
+          ? '${startTime!.format(context)} - ${endTime!.format(context)}'
+          : startTime != null
+              ? startTime!.format(context)
+              : '시간 미정',
+      'days': selectedDays.isEmpty ? '오늘' : selectedDays.join(', '),
+      if (descriptionController.text.isNotEmpty) 'description': descriptionController.text,
     };
 
-    widget.onScheduleAdded(newSchedule); // ✅ 콜백 실행
-    Navigator.pop(context); // ✅ 모달 닫기
+    widget.onScheduleAdded(newSchedule);
+    Navigator.pop(context);
   }
 
-
-  @override
   @override
   Widget build(BuildContext context) {
     return Material(
@@ -83,6 +124,34 @@ class _AddScheduleBottomScreenState extends State<AddScheduleBottomScreen> {
               ),
             ),
             SizedBox(height: 24),
+
+            // 설명 입력 (선택사항)
+            if (widget.initialDescription != null || descriptionController.text.isNotEmpty)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text('설명 (선택사항)',
+                        style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                  SizedBox(height: 8),
+                  TextField(
+                    controller: descriptionController,
+                    maxLines: 3,
+                    decoration: InputDecoration(
+                      hintText: '이 일정에 대한 설명을 입력하세요',
+                      filled: true,
+                      fillColor: Colors.grey[100],
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: 24),
+                ],
+              ),
 
             // 시간 선택
             Align(
@@ -182,5 +251,12 @@ class _AddScheduleBottomScreenState extends State<AddScheduleBottomScreen> {
         ),
       ),
     );
+  }
+
+  @override
+  void dispose() {
+    titleController.dispose();
+    descriptionController.dispose();
+    super.dispose();
   }
 }
