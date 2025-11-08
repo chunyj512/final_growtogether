@@ -5,13 +5,11 @@ import 'package:growtogether/widgets/todo_recommend_popup.dart';
 import 'package:provider/provider.dart';
 import 'package:growtogether/providers/todo_provider.dart';
 import 'package:growtogether/utils/gpt_utils.dart';
-import 'package:growtogether/screens/calendar/add_schedule_bottom_screen.dart';
 import 'package:growtogether/screens/home/home_page.dart';
 import 'package:growtogether/screens/calendar/calendar_screen.dart';
 import 'package:growtogether/screens/todo/todo_page.dart';
 import 'package:growtogether/screens/settings/settings_screen.dart';
 import 'package:growtogether/utils/page_transitions.dart';
-import 'package:growtogether/repos/todo_ai_repo.dart';
 import 'package:growtogether/repos/routine_repo.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:intl/intl.dart';
@@ -43,7 +41,6 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
   bool _showPopup = false;
   String _todoSuggestion = "";
   bool _isLoading = false;
-  final TodoAiRepo _todoAiRepo = TodoAiRepo();
   final RoutineRepo _routineRepo = RoutineRepo();
 
   @override
@@ -166,139 +163,6 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
     }
   }
 
-  /// 시간 선택 모달 표시 (비어있는 시간대 추천)
-  Future<TimeOfDay?> _pickTimeWithRecommendation() async {
-    final availableSlots = await _getAvailableTimeSlots();
-    
-    if (availableSlots.isEmpty) {
-      final picked = await showTimePicker(
-        context: context,
-        initialTime: TimeOfDay.now(),
-        initialEntryMode: TimePickerEntryMode.dial,
-      );
-      return picked;
-    }
-
-    final picked = await showModalBottomSheet<TimeOfDay>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (context) => Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-        ),
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '비어있는 시간대 선택',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                fontFamily: AppFonts.primaryFont,
-                color: Palette.black,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Flexible(
-              child: GridView.builder(
-                shrinkWrap: true,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 3,
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
-                  childAspectRatio: 2.5,
-                ),
-                itemCount: availableSlots.length,
-                itemBuilder: (context, index) {
-                  final slot = availableSlots[index];
-                  
-                  return GestureDetector(
-                    onTap: () => Navigator.pop(context, slot),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: Palette.greyBackground,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: Palette.greyBorder,
-                          width: 1,
-                        ),
-                      ),
-                      child: Center(
-                        child: Text(
-                          '${slot.hour.toString().padLeft(2, '0')}:${slot.minute.toString().padLeft(2, '0')}',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                            fontFamily: AppFonts.primaryFont,
-                            color: Palette.black,
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () {
-                      Navigator.pop(context);
-                      _pickTimeDirectly();
-                    },
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: Palette.mainRed),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                    ),
-                    child: Text(
-                      '직접 입력',
-                      style: TextStyle(
-                        fontFamily: AppFonts.primaryFont,
-                        fontSize: 14,
-                        color: Palette.mainRed,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: () => Navigator.pop(context),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Palette.greyBackground,
-                      foregroundColor: Palette.greyText,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                    ),
-                    child: Text(
-                      '취소',
-                      style: TextStyle(
-                        fontFamily: AppFonts.primaryFont,
-                        fontSize: 14,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-
-    return picked;
-  }
-
   /// 직접 시간 입력
   Future<TimeOfDay?> _pickTimeDirectly() async {
     final picked = await showTimePicker(
@@ -309,7 +173,8 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
     return picked;
   }
 
-  Future<void> _addTodoAndCalendar(Map<String, String> todo) async {
+  /// 직접 일정 추가 (간단한 버전)
+  Future<void> _addTodoDirectly(String title, TimeOfDay time) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -318,38 +183,18 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
       return;
     }
 
-    final title = todo['title'] ?? '제목 없음';
-    final timeStr = todo['time'] ?? '시간 미정';
-    final description = todo['description'] ?? '';
-    
-    // 시간 파싱 (HH:mm 또는 HH:mm - HH:mm 형식)
-    String formattedTime = timeStr;
-    if (timeStr != '시간 미정' && timeStr.contains(':')) {
-      // HH:mm 형식이면 그대로 사용
-      if (!timeStr.contains(' - ')) {
-        formattedTime = timeStr;
-      } else {
-        // HH:mm - HH:mm 형식이면 시작 시간만 사용
-        final parts = timeStr.split(' - ');
-        formattedTime = parts[0].trim();
-      }
-    } else if (timeStr == '시간 미정') {
-      // 시간이 없으면 현재 시간으로 설정
-      final now = DateTime.now();
-      formattedTime = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
-    }
-    
     final now = DateTime.now();
     final dateStr = DateFormat('yyyy-MM-dd').format(now);
+    final timeStr = '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
 
     try {
       // routine_recommendations에 추가
       await _routineRepo.addManualRoutineItem(
         childId: user.uid,
         date: dateStr,
-        time: formattedTime,
+        time: timeStr,
         activity: title,
-        tip: description,
+        tip: '',
       );
 
       // TodoProvider 새로고침
@@ -359,24 +204,26 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
         date: dateStr,
       );
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('일정이 추가되었어요!'),
-          backgroundColor: Palette.mainRed,
-        ),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('일정이 추가되었어요!'),
+            backgroundColor: Palette.mainRed,
+          ),
+        );
+      }
     } catch (e) {
       print('❌ [CounselorChatPage] 일정 추가 실패: $e');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('일정 추가에 실패했습니다: $e'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('일정 추가에 실패했습니다: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
   }
-
-
 
   List<Map<String, String>> _buildMessagesForGPT(String systemPrompt) {
     final messages = <Map<String, String>>[
@@ -564,135 +411,312 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
                 child: TodoRecommendPopup(
                   recommendationText: _todoSuggestion,
                   onAdd: () async {
-                    // 팝업이 나타날 때 채팅 리스트 스크롤
+                    setState(() => _showPopup = false);
                     _scrollToBottom();
                     
-                    // AI 설명 생성
-                    String? description;
-                    try {
-                      final details = await _todoAiRepo.explainTaskDetailed(
-                        task: _todoSuggestion,
-                      );
-                      description = '${details['purpose']}\n\n${details['method']}';
-                    } catch (e) {
-                      print('설명 생성 실패: $e');
-                    }
-
-                    // 빈 시간대 추천 (오늘 날짜 기준)
+                    // 비어있는 시간대 가져오기
                     final availableSlots = await _getAvailableTimeSlots();
                     
-                    // 첫 번째 비어있는 시간대 추천
-                    TimeOfDay? suggestedStart;
-                    TimeOfDay? suggestedEnd;
-                    
+                    // 시간 선택 모달 표시
+                    TimeOfDay? selectedTime;
                     if (availableSlots.isNotEmpty) {
-                      suggestedStart = availableSlots.first;
-                      suggestedEnd = TimeOfDay(
-                        hour: suggestedStart.hour,
-                        minute: (suggestedStart.minute + 30) % 60,
+                      // 비어있는 시간대 선택 모달
+                      selectedTime = await showModalBottomSheet<TimeOfDay>(
+                        context: context,
+                        backgroundColor: Colors.transparent,
+                        builder: (context) => Container(
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                          ),
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '시간을 선택해주세요',
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                  fontFamily: AppFonts.primaryFont,
+                                  color: Palette.black,
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              Flexible(
+                                child: GridView.builder(
+                                  shrinkWrap: true,
+                                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: 3,
+                                    crossAxisSpacing: 12,
+                                    mainAxisSpacing: 12,
+                                    childAspectRatio: 2.5,
+                                  ),
+                                  itemCount: availableSlots.length,
+                                  itemBuilder: (context, index) {
+                                    final slot = availableSlots[index];
+                                    return GestureDetector(
+                                      onTap: () => Navigator.pop(context, slot),
+                                      child: Container(
+                                        decoration: BoxDecoration(
+                                          color: Palette.greyBackground,
+                                          borderRadius: BorderRadius.circular(12),
+                                          border: Border.all(
+                                            color: Palette.greyBorder,
+                                            width: 1,
+                                          ),
+                                        ),
+                                        child: Center(
+                                          child: Text(
+                                            '${slot.hour.toString().padLeft(2, '0')}:${slot.minute.toString().padLeft(2, '0')}',
+                                            style: TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w500,
+                                              fontFamily: AppFonts.primaryFont,
+                                              color: Palette.black,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton(
+                                      onPressed: () {
+                                        Navigator.pop(context);
+                                        _pickTimeDirectly().then((time) {
+                                          if (time != null && mounted) {
+                                            _addTodoDirectly(_todoSuggestion, time);
+                                          }
+                                        });
+                                      },
+                                      style: OutlinedButton.styleFrom(
+                                        side: const BorderSide(color: Palette.mainRed),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(12),
+                                        ),
+                                        padding: const EdgeInsets.symmetric(vertical: 12),
+                                      ),
+                                      child: Text(
+                                        '직접 입력',
+                                        style: TextStyle(
+                                          fontFamily: AppFonts.primaryFont,
+                                          fontSize: 14,
+                                          color: Palette.mainRed,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: ElevatedButton(
+                                      onPressed: () => Navigator.pop(context),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: Palette.greyBackground,
+                                        foregroundColor: Palette.greyText,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(12),
+                                        ),
+                                        padding: const EdgeInsets.symmetric(vertical: 12),
+                                      ),
+                                      child: Text(
+                                        '취소',
+                                        style: TextStyle(
+                                          fontFamily: AppFonts.primaryFont,
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
                       );
-                      if ((suggestedStart.minute + 30) >= 60) {
-                        suggestedEnd = TimeOfDay(hour: suggestedStart.hour + 1, minute: 0);
-                      }
                     } else {
-                      // 비어있는 시간대가 없으면 오전 10시 또는 오후 2시 추천
-                      final now = DateTime.now();
-                      if (now.hour < 10) {
-                        suggestedStart = TimeOfDay(hour: 10, minute: 0);
-                        suggestedEnd = TimeOfDay(hour: 11, minute: 0);
-                      } else {
-                        suggestedStart = TimeOfDay(hour: 14, minute: 0);
-                        suggestedEnd = TimeOfDay(hour: 15, minute: 0);
-                      }
+                      // 비어있는 시간대가 없으면 직접 시간 선택
+                      selectedTime = await _pickTimeDirectly();
                     }
-
-                    setState(() => _showPopup = false);
-
-                    showModalBottomSheet(
-                      context: context,
-                      isScrollControlled: true,
-                      shape: const RoundedRectangleBorder(
-                        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-                      ),
-                      builder: (context) => AddScheduleBottomScreen(
-                        initialTitle: _todoSuggestion,
-                        initialDescription: description,
-                        suggestedStartTime: suggestedStart,
-                        suggestedEndTime: suggestedEnd,
-                        onScheduleAdded: (schedule) {
-                          _addTodoAndCalendar({
-                            'title': schedule['title'] ?? _todoSuggestion,
-                            'time': schedule['time'] ?? '시간 미정',
-                            if (schedule['description'] != null)
-                              'description': schedule['description']!,
-                          });
-                        },
-                      ),
-                    );
+                    
+                    if (selectedTime != null) {
+                      _addTodoDirectly(_todoSuggestion, selectedTime);
+                    }
                   },
                   onEdit: () async {
                     setState(() => _showPopup = false);
                     _scrollToBottom();
 
-                    // AI 설명 생성
-                    String? description;
-                    try {
-                      final details = await _todoAiRepo.explainTaskDetailed(
-                        task: _todoSuggestion,
-                      );
-                      description = '${details['purpose']}\n\n${details['method']}';
-                    } catch (e) {
-                      print('설명 생성 실패: $e');
-                    }
-
-                    // 빈 시간대 추천
-                    final availableSlots = await _getAvailableTimeSlots();
-                    
-                    TimeOfDay? suggestedStart;
-                    TimeOfDay? suggestedEnd;
-                    
-                    if (availableSlots.isNotEmpty) {
-                      suggestedStart = availableSlots.first;
-                      suggestedEnd = TimeOfDay(
-                        hour: suggestedStart.hour,
-                        minute: (suggestedStart.minute + 30) % 60,
-                      );
-                      if ((suggestedStart.minute + 30) >= 60) {
-                        suggestedEnd = TimeOfDay(hour: suggestedStart.hour + 1, minute: 0);
-                      }
-                    } else {
-                      // 비어있는 시간대가 없으면 오전 10시 또는 오후 2시 추천
-                      final now = DateTime.now();
-                      if (now.hour < 10) {
-                        suggestedStart = TimeOfDay(hour: 10, minute: 0);
-                        suggestedEnd = TimeOfDay(hour: 11, minute: 0);
-                      } else {
-                        suggestedStart = TimeOfDay(hour: 14, minute: 0);
-                        suggestedEnd = TimeOfDay(hour: 15, minute: 0);
-                      }
-                    }
-
-                    showModalBottomSheet(
+                    // 수정 모달 표시 (제목 수정 가능)
+                    final editedTitle = await showDialog<String>(
                       context: context,
-                      isScrollControlled: true,
-                      shape: const RoundedRectangleBorder(
-                        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-                      ),
-                      builder: (context) => AddScheduleBottomScreen(
-                        initialTitle: _todoSuggestion,
-                        initialDescription: description,
-                        suggestedStartTime: suggestedStart,
-                        suggestedEndTime: suggestedEnd,
-                        onScheduleAdded: (updatedSchedule) {
-                          _addTodoAndCalendar({
-                            'title': updatedSchedule['title'] ?? _todoSuggestion,
-                            'time': updatedSchedule['time'] ?? '시간 미정',
-                            if (updatedSchedule['description'] != null)
-                              'description': updatedSchedule['description']!,
-                          });
-                        },
+                      builder: (context) => AlertDialog(
+                        title: const Text('일정 수정'),
+                        content: TextField(
+                          autofocus: true,
+                          controller: TextEditingController(text: _todoSuggestion),
+                          decoration: const InputDecoration(
+                            hintText: '일정 이름을 입력하세요',
+                          ),
+                          onSubmitted: (value) {
+                            Navigator.pop(context, value);
+                          },
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(context),
+                            child: const Text('취소'),
+                          ),
+                          TextButton(
+                            onPressed: () {
+                              final controller = TextEditingController(text: _todoSuggestion);
+                              Navigator.pop(context, controller.text);
+                            },
+                            child: const Text('확인'),
+                          ),
+                        ],
                       ),
                     );
+
+                    if (editedTitle != null && editedTitle.isNotEmpty) {
+                      // 수정된 제목으로 시간 선택
+                      final availableSlots = await _getAvailableTimeSlots();
+                      TimeOfDay? selectedTime;
+                      
+                      if (availableSlots.isNotEmpty) {
+                        selectedTime = await showModalBottomSheet<TimeOfDay>(
+                          context: context,
+                          backgroundColor: Colors.transparent,
+                          builder: (context) => Container(
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                            ),
+                            padding: const EdgeInsets.all(24),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '시간을 선택해주세요',
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                    fontFamily: AppFonts.primaryFont,
+                                    color: Palette.black,
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                Flexible(
+                                  child: GridView.builder(
+                                    shrinkWrap: true,
+                                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                                      crossAxisCount: 3,
+                                      crossAxisSpacing: 12,
+                                      mainAxisSpacing: 12,
+                                      childAspectRatio: 2.5,
+                                    ),
+                                    itemCount: availableSlots.length,
+                                    itemBuilder: (context, index) {
+                                      final slot = availableSlots[index];
+                                      return GestureDetector(
+                                        onTap: () => Navigator.pop(context, slot),
+                                        child: Container(
+                                          decoration: BoxDecoration(
+                                            color: Palette.greyBackground,
+                                            borderRadius: BorderRadius.circular(12),
+                                            border: Border.all(
+                                              color: Palette.greyBorder,
+                                              width: 1,
+                                            ),
+                                          ),
+                                          child: Center(
+                                            child: Text(
+                                              '${slot.hour.toString().padLeft(2, '0')}:${slot.minute.toString().padLeft(2, '0')}',
+                                              style: TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w500,
+                                                fontFamily: AppFonts.primaryFont,
+                                                color: Palette.black,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: OutlinedButton(
+                                        onPressed: () {
+                                          Navigator.pop(context);
+                                          _pickTimeDirectly().then((time) {
+                                            if (time != null && mounted) {
+                                              _addTodoDirectly(editedTitle, time);
+                                            }
+                                          });
+                                        },
+                                        style: OutlinedButton.styleFrom(
+                                          side: const BorderSide(color: Palette.mainRed),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(12),
+                                          ),
+                                          padding: const EdgeInsets.symmetric(vertical: 12),
+                                        ),
+                                        child: Text(
+                                          '직접 입력',
+                                          style: TextStyle(
+                                            fontFamily: AppFonts.primaryFont,
+                                            fontSize: 14,
+                                            color: Palette.mainRed,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: ElevatedButton(
+                                        onPressed: () => Navigator.pop(context),
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: Palette.greyBackground,
+                                          foregroundColor: Palette.greyText,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(12),
+                                          ),
+                                          padding: const EdgeInsets.symmetric(vertical: 12),
+                                        ),
+                                        child: Text(
+                                          '취소',
+                                          style: TextStyle(
+                                            fontFamily: AppFonts.primaryFont,
+                                            fontSize: 14,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      } else {
+                        selectedTime = await _pickTimeDirectly();
+                      }
+                      
+                      if (selectedTime != null) {
+                        _addTodoDirectly(editedTitle, selectedTime);
+                      }
+                    }
                   },
                   onDismiss: () {
                     setState(() => _showPopup = false);
