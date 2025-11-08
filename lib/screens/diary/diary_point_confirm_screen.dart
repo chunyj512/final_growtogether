@@ -7,7 +7,12 @@ import '../../providers/points_provider.dart';
 import 'diary_activity_selection_screen.dart';
 
 class DiaryPointConfirmScreen extends StatelessWidget {
-  const DiaryPointConfirmScreen({super.key});
+  final DateTime? selectedDate;
+  
+  const DiaryPointConfirmScreen({
+    super.key,
+    this.selectedDate,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -211,7 +216,9 @@ class DiaryPointConfirmScreen extends StatelessWidget {
                             ? () {
                     AppTransitions.fade(
                       context,
-                      const DiaryActivitySelectionScreen(),
+                      DiaryActivitySelectionScreen(
+                        selectedDate: selectedDate,
+                      ),
                     );
                               }
                             : null,

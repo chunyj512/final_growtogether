@@ -13,6 +13,7 @@ class DiaryPreviewScreen extends StatefulWidget {
   final List<String> selectedTags;
   final String generatedDiary;
   final int pointsToUse;
+  final DateTime? selectedDate;
 
   const DiaryPreviewScreen({
     super.key,
@@ -21,6 +22,7 @@ class DiaryPreviewScreen extends StatefulWidget {
     required this.selectedTags,
     required this.generatedDiary,
     this.pointsToUse = 30,
+    this.selectedDate,
   });
 
   @override
@@ -79,9 +81,11 @@ class _DiaryPreviewScreenState extends State<DiaryPreviewScreen> {
         throw Exception('로그인이 필요합니다.');
       }
       final childId = user.uid;
-      final date = DateFormat('yyyy-MM-dd').format(DateTime.now());
+      final targetDate = widget.selectedDate ?? DateTime.now();
+      final date = DateFormat('yyyy-MM-dd').format(targetDate);
 
       print('💾 [DiaryPreviewScreen] 일기 저장 시작');
+      print('   date: $date (선택된 날짜: ${widget.selectedDate != null ? "있음" : "없음(오늘)"})');
       print('   사용할 포인트: ${_currentPointsToUse}P');
 
       // 포인트 차감 (항상 30포인트로 고정)

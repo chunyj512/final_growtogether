@@ -156,6 +156,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 todayTextStyle: TextStyle(
                   color: Colors.black87,
                 ),
+                outsideDaysVisible: false,
               ),
               daysOfWeekStyle: DaysOfWeekStyle(
                 weekdayStyle: TextStyle(color: Colors.black87),
@@ -167,19 +168,107 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 return _diaryDates.contains(dateStr) ? [1] : [];
               },
               calendarBuilders: CalendarBuilders(
-                markerBuilder: (context, date, events) {
-                  // 일기가 있는 날짜에 작은 점 표시
+                defaultBuilder: (context, date, focusedDay) {
                   final dateStr = DateFormat('yyyy-MM-dd').format(date);
-                  if (_diaryDates.contains(dateStr)) {
-                    return Positioned(
-                      bottom: 1,
-                      child: Container(
-                        width: 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                          color: mainColor,
-                          shape: BoxShape.circle,
+                  final hasDiary = _diaryDates.contains(dateStr);
+                  final isToday = isSameDay(date, DateTime.now());
+                  final isSelected = isSameDay(date, _selectedDay);
+                  
+                  // 일기가 있는 날짜는 배경색 추가
+                  if (hasDiary && !isSelected && !isToday) {
+                    return Container(
+                      margin: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: mainColor.withOpacity(0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Center(
+                        child: Text(
+                          '${date.day}',
+                          style: TextStyle(
+                            color: Colors.black87,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
+                      ),
+                    );
+                  }
+                  return null;
+                },
+                todayBuilder: (context, date, focusedDay) {
+                  final dateStr = DateFormat('yyyy-MM-dd').format(date);
+                  final hasDiary = _diaryDates.contains(dateStr);
+                  
+                  // 오늘 날짜에 일기가 있으면 배경색 추가
+                  if (hasDiary) {
+                    return Container(
+                      margin: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: mainColor, width: 2),
+                        color: mainColor.withOpacity(0.15),
+                      ),
+                      child: Center(
+                        child: Text(
+                          '${date.day}',
+                          style: TextStyle(
+                            color: Colors.black87,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    );
+                  }
+                  return null;
+                },
+                selectedBuilder: (context, date, focusedDay) {
+                  final dateStr = DateFormat('yyyy-MM-dd').format(date);
+                  final hasDiary = _diaryDates.contains(dateStr);
+                  
+                  // 선택된 날짜에 일기가 있으면 아이콘 추가
+                  return Container(
+                    margin: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: mainColor,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Center(
+                          child: Text(
+                            '${date.day}',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        if (hasDiary)
+                          Positioned(
+                            bottom: 2,
+                            child: Icon(
+                              Icons.book,
+                              size: 10,
+                              color: Colors.white,
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
+                markerBuilder: (context, date, events) {
+                  // 일기가 있는 날짜에 아이콘 표시 (선택되지 않은 날짜)
+                  final dateStr = DateFormat('yyyy-MM-dd').format(date);
+                  final isSelected = isSameDay(date, _selectedDay);
+                  
+                  if (_diaryDates.contains(dateStr) && !isSelected) {
+                    return Positioned(
+                      bottom: 2,
+                      child: Icon(
+                        Icons.book,
+                        size: 12,
+                        color: mainColor,
                       ),
                     );
                   }
@@ -197,7 +286,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   onPressed: () {
                     Navigator.push(
                       context,
-                      FadePageRoute(page: const DiaryPointConfirmScreen()),
+                      FadePageRoute(
+                        page: DiaryPointConfirmScreen(
+                          selectedDate: _selectedDay,
+                        ),
+                      ),
                     );
                   },
                   style: ElevatedButton.styleFrom(

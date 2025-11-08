@@ -328,7 +328,11 @@ class _TodoPageState extends State<TodoPage> {
                               onPressed: () {
                                 Navigator.push(
                                   context,
-                                  FadePageRoute(page: const DiaryActivitySelectionScreen()),
+                                  FadePageRoute(
+                                    page: DiaryActivitySelectionScreen(
+                                      selectedDate: _selectedDate,
+                                    ),
+                                  ),
                                 );
                               },
                               icon: const Icon(Icons.book, color: Colors.white),
@@ -342,7 +346,11 @@ class _TodoPageState extends State<TodoPage> {
                               onPressed: () {
                                 Navigator.push(
                                   context,
-                                  FadePageRoute(page: const DiaryActivitySelectionScreen()),
+                                  FadePageRoute(
+                                    page: DiaryActivitySelectionScreen(
+                                      selectedDate: _selectedDate,
+                                    ),
+                                  ),
                                 );
                               },
                               style: ElevatedButton.styleFrom(
@@ -1391,7 +1399,7 @@ class _TodoPageState extends State<TodoPage> {
   }
 
   /// 비어있는 시간대 가져오기 (현재 수정 중인 아이템 제외)
-  Future<List<TimeOfDay>> _getAvailableTimeSlots(int excludeItemIndex) async {
+  Future<List<TimeOfDay>> _getAvailableTimeSlots(String excludeTime, String excludeTitle) async {
     if (_currentChildId == null) return [];
 
     try {
@@ -1407,9 +1415,11 @@ class _TodoPageState extends State<TodoPage> {
       Set<int> usedMinutes = {};
       if (routineData != null && routineData['items'] != null) {
         final items = routineData['items'] as List<dynamic>;
-        for (int i = 0; i < items.length; i++) {
-          if (i == excludeItemIndex) continue; // 현재 수정 중인 아이템은 제외
-          final timeStr = (items[i]['time'] ?? '').toString();
+        for (var item in items) {
+          final timeStr = (item['time'] ?? '').toString();
+          final titleStr = (item['title'] ?? '').toString();
+          // 현재 수정 중인 아이템은 제외
+          if (timeStr == excludeTime && titleStr == excludeTitle) continue;
           if (timeStr.isNotEmpty) {
             final minutes = _timeToMinutes(timeStr);
             if (minutes > 0) {
@@ -1459,8 +1469,8 @@ class _TodoPageState extends State<TodoPage> {
 
     if (!mounted) return;
     
-    // 비어있는 시간대 가져오기
-    final availableSlots = await _getAvailableTimeSlots(itemIndex);
+    // 비어있는 시간대 가져오기 (현재 수정 중인 아이템 제외)
+    final availableSlots = await _getAvailableTimeSlots(currentTimeStr, currentTitle);
     
     // 다이얼로그 표시
     final result = await showDialog<Map<String, dynamic>>(
@@ -1510,12 +1520,10 @@ class _TodoPageState extends State<TodoPage> {
                       itemCount: availableSlots.length,
                       itemBuilder: (context, index) {
                         final slot = availableSlots[index];
-                        final isSelected = selectedTime != null &&
-                            selectedTime!.hour == slot.hour &&
-                            selectedTime!.minute == slot.minute;
-                        final isCurrentTime = currentTime != null &&
-                            currentTime!.hour == slot.hour &&
-                            currentTime!.minute == slot.minute;
+                        final isSelected = selectedTime?.hour == slot.hour &&
+                            selectedTime?.minute == slot.minute;
+                        final isCurrentTime = currentTime?.hour == slot.hour &&
+                            currentTime?.minute == slot.minute;
                         
                         return GestureDetector(
                           onTap: () {

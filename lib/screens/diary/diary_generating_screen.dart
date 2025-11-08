@@ -12,12 +12,14 @@ class DiaryGeneratingScreen extends StatefulWidget {
   final List<Map<String, dynamic>> selectedActivities;
   final String additionalNote;
   final List<String> selectedTags;
+  final DateTime? selectedDate;
 
   const DiaryGeneratingScreen({
     super.key,
     required this.selectedActivities,
     required this.additionalNote,
     required this.selectedTags,
+    this.selectedDate,
   });
 
   @override
@@ -54,10 +56,11 @@ class _DiaryGeneratingScreenState extends State<DiaryGeneratingScreen> {
         throw Exception('로그인이 필요합니다.');
       }
       final childId = user.uid;
-      final date = DateFormat('yyyy-MM-dd').format(DateTime.now());
+      final targetDate = widget.selectedDate ?? DateTime.now();
+      final date = DateFormat('yyyy-MM-dd').format(targetDate);
 
       print('📝 [DiaryGeneratingScreen] 일기 생성 시작');
-      print('   childId: $childId, date: $date');
+      print('   childId: $childId, date: $date (선택된 날짜: ${widget.selectedDate != null ? "있음" : "없음(오늘)"})');
       print('   selectedTimes: $selectedTimes');
       print('   userNote: ${widget.additionalNote}');
       print('   activities: ${widget.selectedActivities.length}개');
@@ -88,6 +91,7 @@ class _DiaryGeneratingScreenState extends State<DiaryGeneratingScreen> {
               selectedTags: widget.selectedTags,
               generatedDiary: result['preview'] as String? ?? '',
               pointsToUse: result['pointsToUse'] as int? ?? 30,
+              selectedDate: widget.selectedDate,
             ),
           ),
         );

@@ -8,7 +8,12 @@ import '../../utils/page_transitions.dart';
 import 'diary_additional_input_screen.dart';
 
 class DiaryActivitySelectionScreen extends StatefulWidget {
-  const DiaryActivitySelectionScreen({super.key});
+  final DateTime? selectedDate;
+  
+  const DiaryActivitySelectionScreen({
+    super.key,
+    this.selectedDate,
+  });
 
   @override
   State<DiaryActivitySelectionScreen> createState() => _DiaryActivitySelectionScreenState();
@@ -28,7 +33,7 @@ class _DiaryActivitySelectionScreenState extends State<DiaryActivitySelectionScr
     _loadTodayRoutine();
   }
 
-  /// 오늘의 일정(routine_recommendations) 로드
+  /// 선택된 날짜의 일정(routine_recommendations) 로드
   Future<void> _loadTodayRoutine() async {
     setState(() {
       _isLoading = true;
@@ -41,10 +46,10 @@ class _DiaryActivitySelectionScreenState extends State<DiaryActivitySelectionScr
         throw Exception('로그인이 필요합니다.');
       }
 
-      final today = DateTime.now();
-      final dateStr = DateFormat('yyyy-MM-dd').format(today);
-      print('📖 [DiaryActivitySelectionScreen] 오늘 일정 로드 시작');
-      print('   uid: ${user.uid}, date: $dateStr');
+      final targetDate = widget.selectedDate ?? DateTime.now();
+      final dateStr = DateFormat('yyyy-MM-dd').format(targetDate);
+      print('📖 [DiaryActivitySelectionScreen] 일정 로드 시작');
+      print('   uid: ${user.uid}, date: $dateStr (선택된 날짜: ${widget.selectedDate != null ? "있음" : "없음(오늘)"})');
 
       // routine_recommendations에서 일정 가져오기
       final routineData = await _routineRepo.getRoutineRecommendation(
@@ -55,23 +60,8 @@ class _DiaryActivitySelectionScreenState extends State<DiaryActivitySelectionScr
       final items = routineData?['items'] as List<dynamic>?;
       print('✅ [DiaryActivitySelectionScreen] 일정 로드 성공: ${items?.length ?? 0}개');
 
-      // 일정이 비어있으면 바로 다음 화면으로 넘어가기
-      if (items == null || items.isEmpty) {
-        print('📝 [DiaryActivitySelectionScreen] 일정이 없어서 바로 추가 입력 화면으로 이동');
-        if (mounted) {
-          // 일정 선택 단계 건너뛰고 바로 추가 입력 화면으로 이동
-          AppTransitions.fade(
-            context,
-            DiaryAdditionalInputScreen(
-              selectedActivities: [], // 빈 리스트 전달
-            ),
-          );
-        }
-        return;
-      }
-
-      // 일정 데이터를 활동 선택 화면 형식으로 변환
-      _activities = items.map((item) {
+      // 일정 데이터를 활동 선택 화면 형식으로 변환 (일정이 없어도 빈 화면 표시)
+      _activities = (items ?? []).map((item) {
         final time = (item['time'] ?? '').toString();
         final activity = (item['activity'] ?? '').toString();
         final tip = (item['tip'] ?? '').toString();
@@ -156,7 +146,9 @@ class _DiaryActivitySelectionScreenState extends State<DiaryActivitySelectionScr
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '아이와 오늘 한 활동을 선택해주세요.',
+                  widget.selectedDate != null
+                      ? '${DateFormat('M월 d일', 'ko_KR').format(widget.selectedDate!)} 아이와 한 활동을 선택해주세요.'
+                      : '아이와 오늘 한 활동을 선택해주세요.',
                   style: TextStyle(
                     fontFamily: AppFonts.primaryFont,
                     fontSize: 14,
@@ -236,7 +228,9 @@ class _DiaryActivitySelectionScreenState extends State<DiaryActivitySelectionScr
                                   ),
                                   const SizedBox(height: 16),
                                   Text(
-                                    '오늘 생성된 일정이 없습니다.',
+                                    widget.selectedDate != null
+                                        ? '${DateFormat('M월 d일', 'ko_KR').format(widget.selectedDate!)} 생성된 일정이 없습니다.'
+                                        : '오늘 생성된 일정이 없습니다.',
                                     style: TextStyle(
                                       fontFamily: AppFonts.primaryFont,
                                       fontSize: 14,
@@ -246,7 +240,7 @@ class _DiaryActivitySelectionScreenState extends State<DiaryActivitySelectionScr
                                   ),
                                   const SizedBox(height: 8),
                                   Text(
-                                    '먼저 루틴을 생성해주세요.',
+                                    '일정 없이도 일기를 작성할 수 있어요.',
                                     style: TextStyle(
                                       fontFamily: AppFonts.primaryFont,
                                       fontSize: 12,
@@ -308,6 +302,7 @@ class _DiaryActivitySelectionScreenState extends State<DiaryActivitySelectionScr
                                       .map((i) => _activities[i])
                                       .toList()
                                   : [], // 일정이 없으면 빈 리스트
+                              selectedDate: widget.selectedDate,
                             ),
                           );
                         }

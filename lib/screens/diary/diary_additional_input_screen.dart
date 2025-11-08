@@ -6,10 +6,12 @@ import 'diary_generating_screen.dart';
 
 class DiaryAdditionalInputScreen extends StatefulWidget {
   final List<Map<String, dynamic>> selectedActivities;
+  final DateTime? selectedDate;
 
   const DiaryAdditionalInputScreen({
     super.key,
     required this.selectedActivities,
+    this.selectedDate,
   });
 
   @override
@@ -243,6 +245,7 @@ class _DiaryAdditionalInputScreenState extends State<DiaryAdditionalInputScreen>
                       selectedActivities: widget.selectedActivities,
                       additionalNote: _textController.text,
                       selectedTags: _selectedTags.toList(),
+                      selectedDate: widget.selectedDate,
                     ),
                   ),
                 );

@@ -30,28 +30,31 @@ async function generateDiary(childId, date, selectedTimes, userNote, activities)
       .doc(`${date}_${childId}`)
       .get();
 
-    if (!recDoc.exists) {
-      throw new Error('routine recommendation not found');
+    if (recDoc.exists) {
+      const recData = recDoc.data();
+      items = (recData.items || []).filter((i) =>
+        selectedTimes ? selectedTimes.includes(i.time) : true
+      );
+    } else {
+      // routine_recommendations가 없으면 빈 배열로 처리
+      items = [];
     }
-
-    const recData = recDoc.data();
-    items = (recData.items || []).filter((i) =>
-      selectedTimes ? selectedTimes.includes(i.time) : true
-    );
   }
 
-  if (items.length === 0) {
-    throw new Error('선택된 활동이 없습니다.');
+  // 일정과 메모가 모두 없으면 에러
+  if (items.length === 0 && !userNote) {
+    throw new Error('일정이나 메모 중 하나는 필요합니다.');
   }
 
-  const prompt = `
-[오늘의 루틴]
-${items.map((i) => `${i.time} ${i.activity}${i.tip ? ` - ${i.tip}` : ''}`).join('\n')}
-
-[부모의 메모]
-${userNote || '없음'}
-
-위 정보를 바탕으로 아이의 하루를 부모의 시선으로 따뜻하게 기록한 일기를 작성해주세요.
+  // 프롬프트 생성
+  let prompt = '';
+  
+  // 일정이 있으면 루틴 섹션 추가
+  if (items.length > 0) {
+    prompt += `[오늘의 루틴]\n${items.map((i) => `${i.time} ${i.activity}${i.tip ? ` - ${i.tip}` : ''}`).join('\n')}\n\n`;
+  }
+  
+  prompt += `[부모의 메모]\n${userNote || '없음'}\n\n위 정보를 바탕으로 아이의 하루를 부모의 시선으로 따뜻하게 기록한 일기를 작성해주세요.
 
 중요한 규칙:
 - 절대로 날짜를 포함하지 마세요 (예: "2023년 10월 1일", "오늘은", "10월 1일" 등)
