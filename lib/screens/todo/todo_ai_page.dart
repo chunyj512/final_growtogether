@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../../theme/palette.dart';
 import '../../theme/fonts.dart';
 import '../../utils/page_transitions.dart';
@@ -8,9 +9,10 @@ import '../calendar/calendar_screen.dart';
 import 'todo_page.dart';
 import '../settings/settings_screen.dart';
 import '../../repos/todo_ai_repo.dart';
+import '../../repos/routine_repo.dart';
 import '../../providers/todo_provider.dart';
-import '../../providers/calendar_provider.dart';
 import 'task_detail_page.dart';
+import 'package:intl/intl.dart';
 
 class TodoAiPage extends StatefulWidget {
   const TodoAiPage({super.key});
@@ -22,6 +24,7 @@ class TodoAiPage extends StatefulWidget {
 class _TodoAiPageState extends State<TodoAiPage> {
   final TextEditingController _controller = TextEditingController();
   final TodoAiRepo _todoAiRepo = TodoAiRepo();
+  final RoutineRepo _routineRepo = RoutineRepo();
   bool _isLoading = false;
   String? _errorMessage;
   String? _enteredTask; // 입력된 계획 저장
@@ -84,36 +87,69 @@ class _TodoAiPageState extends State<TodoAiPage> {
     });
   }
 
-  void _addTaskDirectly(String task) {
+  Future<void> _addTaskDirectly(String task) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('로그인이 필요합니다.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
     final timeLabel = _formatSelectedTime(context);
     final eventDate = _buildEventDateTime();
+    final dateStr = DateFormat('yyyy-MM-dd').format(eventDate);
+    
+    // 시간을 HH:mm 형식으로 변환
+    String timeStr = timeLabel;
+    if (_selectedTime != null) {
+      timeStr = '${_selectedTime!.hour.toString().padLeft(2, '0')}:${_selectedTime!.minute.toString().padLeft(2, '0')}';
+    }
 
-    // TodoProvider에 추가 (설명 없이)
-    context.read<TodoProvider>().addTodo({
-      'title': task,
-      'time': timeLabel,
-    });
-    
-    // CalendarProvider에 추가
-    context.read<CalendarProvider>().addEvent(
-      CalendarEvent(
-        title: task,
-        date: eventDate,
-      ),
-    );
-    
-    // 성공 메시지 표시 후 돌아가기
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('계획이 추가되었어요!'),
-        backgroundColor: Palette.mainRed,
-        duration: Duration(seconds: 2),
-      ),
-    );
+    try {
+      // routine_recommendations에 추가
+      await _routineRepo.addManualRoutineItem(
+        childId: user.uid,
+        date: dateStr,
+        time: timeStr,
+        activity: task,
+        tip: '',
+      );
 
-    _resetInput();
-    
-    Navigator.pop(context);
+      // TodoProvider 새로고침
+      final todoProvider = context.read<TodoProvider>();
+      await todoProvider.loadRoutineRecommendation(
+        childId: user.uid,
+        date: dateStr,
+      );
+      
+      // 성공 메시지 표시 후 돌아가기
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('계획이 추가되었어요!'),
+            backgroundColor: Palette.mainRed,
+            duration: Duration(seconds: 2),
+          ),
+        );
+
+        _resetInput();
+        Navigator.pop(context);
+      }
+    } catch (e) {
+      print('❌ [TodoAiPage] 일정 추가 실패: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('저장 실패: ${e.toString()}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _showAiExplanation(String task) async {
@@ -158,37 +194,71 @@ class _TodoAiPageState extends State<TodoAiPage> {
     }
   }
 
-  void _addTaskWithDetails(String task, Map<String, dynamic> details) {
+  Future<void> _addTaskWithDetails(String task, Map<String, dynamic> details) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('로그인이 필요합니다.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
     final timeLabel = _formatSelectedTime(context);
     final eventDate = _buildEventDateTime();
+    final dateStr = DateFormat('yyyy-MM-dd').format(eventDate);
+    
+    // 시간을 HH:mm 형식으로 변환
+    String timeStr = timeLabel;
+    if (_selectedTime != null) {
+      timeStr = '${_selectedTime!.hour.toString().padLeft(2, '0')}:${_selectedTime!.minute.toString().padLeft(2, '0')}';
+    }
 
-    // TodoProvider에 추가 (설명 포함)
-    context.read<TodoProvider>().addTodo({
-      'title': task,
-      'time': timeLabel,
-      'details': details, // AI 설명 데이터 저장
-    });
-    
-    // CalendarProvider에 추가
-    context.read<CalendarProvider>().addEvent(
-      CalendarEvent(
-        title: task,
-        date: eventDate,
-      ),
-    );
-    
-    // 성공 메시지 표시
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('계획이 추가되었어요!'),
-        backgroundColor: Palette.mainRed,
-        duration: Duration(seconds: 2),
-      ),
-    );
+    final tip = details['description'] as String? ?? '';
 
-    _resetInput();
-    
-    Navigator.pop(context);
+    try {
+      // routine_recommendations에 추가
+      await _routineRepo.addManualRoutineItem(
+        childId: user.uid,
+        date: dateStr,
+        time: timeStr,
+        activity: task,
+        tip: tip,
+      );
+
+      // TodoProvider 새로고침
+      final todoProvider = context.read<TodoProvider>();
+      await todoProvider.loadRoutineRecommendation(
+        childId: user.uid,
+        date: dateStr,
+      );
+      
+      // 성공 메시지 표시
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('계획이 추가되었어요!'),
+            backgroundColor: Palette.mainRed,
+            duration: Duration(seconds: 2),
+          ),
+        );
+
+        _resetInput();
+        Navigator.pop(context);
+      }
+    } catch (e) {
+      print('❌ [TodoAiPage] 일정 추가 실패: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('저장 실패: ${e.toString()}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
   }
 
   @override

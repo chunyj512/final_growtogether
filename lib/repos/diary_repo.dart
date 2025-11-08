@@ -38,6 +38,7 @@ class DiaryRepo {
   /// - date: 날짜 (YYYY-MM-DD 형식)
   /// - selectedTimes: 선택된 활동 시간 리스트 (예: ['07:00', '09:00'])
   /// - userNote: 부모가 추가로 입력한 메모
+  /// - activities: 일정 데이터 리스트 (선택사항, 있으면 이것을 사용)
   /// 
   /// 출력(Map):
   /// - preview: 생성된 일기 내용
@@ -47,11 +48,13 @@ class DiaryRepo {
     required String date,
     List<String>? selectedTimes,
     String? userNote,
+    List<Map<String, dynamic>>? activities,
   }) async {
     print('🔗 [generateDiary] 호출 시작');
     print('   URL: $_functionsBase/generateDiary');
     print('   childId: $childId, date: $date');
     print('   selectedTimes: $selectedTimes, userNote: $userNote');
+    print('   activities: ${activities?.length ?? 0}개');
 
     try {
       final payload = {
@@ -59,6 +62,7 @@ class DiaryRepo {
         'date': date,
         if (selectedTimes != null) 'selectedTimes': selectedTimes,
         if (userNote != null && userNote.isNotEmpty) 'userNote': userNote,
+        if (activities != null && activities.isNotEmpty) 'activities': activities,
       };
 
       final resp = await http.post(

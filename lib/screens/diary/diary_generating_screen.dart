@@ -55,6 +55,7 @@ class _DiaryGeneratingScreenState extends State<DiaryGeneratingScreen> {
       print('   childId: $childId, date: $date');
       print('   selectedTimes: $selectedTimes');
       print('   userNote: ${widget.additionalNote}');
+      print('   activities: ${widget.selectedActivities.length}개');
 
       final repo = DiaryRepo();
       final result = await repo.generateDiary(
@@ -62,6 +63,7 @@ class _DiaryGeneratingScreenState extends State<DiaryGeneratingScreen> {
         date: date,
         selectedTimes: selectedTimes.isNotEmpty ? selectedTimes : null,
         userNote: widget.additionalNote.isNotEmpty ? widget.additionalNote : null,
+        activities: widget.selectedActivities.isNotEmpty ? widget.selectedActivities : null,
       );
 
       print('✅ [DiaryGeneratingScreen] 일기 생성 성공');
