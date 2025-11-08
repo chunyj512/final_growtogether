@@ -82,13 +82,12 @@ class _TodoAiPageState extends State<TodoAiPage> {
 
       // 비어있는 시간대 생성 (오전 6시부터 오후 10시까지, 30분 단위)
       List<TimeOfDay> availableSlots = [];
-      final nowMinutes = now.hour * 60 + now.minute;
       
       for (int hour = 6; hour < 22; hour++) {
         for (int minute = 0; minute < 60; minute += 30) {
           final slotMinutes = hour * 60 + minute;
-          // 현재 시간 이후의 시간대만 추천
-          if (slotMinutes > nowMinutes && !usedMinutes.contains(slotMinutes)) {
+          // 사용 중이 아닌 시간대만 추가 (현재 시간 이전/이후 모두 포함)
+          if (!usedMinutes.contains(slotMinutes)) {
             availableSlots.add(TimeOfDay(hour: hour, minute: minute));
           }
         }

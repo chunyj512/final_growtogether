@@ -15,7 +15,6 @@ class PackageSelectionScreen extends StatefulWidget {
 
 class _PackageSelectionScreenState extends State<PackageSelectionScreen> {
   final Set<String> _selectedPackages = {};
-  String? _appliedPackage;
   bool _isSaving = false;
   bool _isLoading = true;
 
@@ -72,9 +71,6 @@ class _PackageSelectionScreenState extends State<PackageSelectionScreen> {
 
         setState(() {
           _selectedPackages.addAll(packageNames);
-          if (packageNames.isNotEmpty) {
-            _appliedPackage = packageNames.first;
-          }
           _isLoading = false;
         });
       } else {
@@ -194,8 +190,8 @@ class _PackageSelectionScreenState extends State<PackageSelectionScreen> {
         packageName: packageName,
         onApply: () {
           setState(() {
+            // 단순히 선택만 추가 (적용중 상태는 설정하지 않음)
             _selectedPackages.add(packageName);
-            _appliedPackage = packageName;
           });
           Navigator.pop(context);
         },
@@ -207,20 +203,35 @@ class _PackageSelectionScreenState extends State<PackageSelectionScreen> {
     setState(() {
       if (_selectedPackages.contains(packageName)) {
         _selectedPackages.remove(packageName);
-        if (_appliedPackage == packageName) {
-          _appliedPackage = null;
-        }
       } else {
         _selectedPackages.add(packageName);
       }
     });
   }
 
+  /// 모든 패키지 목록 가져오기
+  List<String> _getAllPackages() {
+    return _packageCategories.values.expand((packages) => packages).toList();
+  }
+
+  /// 전부 선택/해제
+  void _toggleSelectAll() {
+    setState(() {
+      final allPackages = _getAllPackages();
+      final allSelected = allPackages.every((pkg) => _selectedPackages.contains(pkg));
+      
+      if (allSelected) {
+        // 전부 선택되어 있으면 전부 해제
+        _selectedPackages.clear();
+      } else {
+        // 하나라도 선택 안 되어 있으면 전부 선택
+        _selectedPackages.addAll(allPackages);
+      }
+    });
+  }
+
   void _applyPackages() {
     if (_selectedPackages.isEmpty) return;
-
-    // 첫 번째 선택된 패키지를 적용
-    _appliedPackage = _selectedPackages.first;
     
     // Firestore에 저장
     _savePackagesToFirestore().then((_) {
@@ -290,14 +301,35 @@ class _PackageSelectionScreenState extends State<PackageSelectionScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-            child: Text(
-              '상황에 맞는 육아 패키지를 선택하세요!',
-              style: TextStyle(
-                fontFamily: AppFonts.primaryFont,
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: Palette.mainRed,
-              ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    '상황에 맞는 육아 패키지를 선택하세요!',
+                    style: TextStyle(
+                      fontFamily: AppFonts.primaryFont,
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: Palette.mainRed,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _toggleSelectAll,
+                  child: Text(
+                    _getAllPackages().every((pkg) => _selectedPackages.contains(pkg))
+                        ? '전부 해제'
+                        : '전부 선택',
+                    style: TextStyle(
+                      fontFamily: AppFonts.primaryFont,
+                      fontSize: 14,
+                      color: Palette.mainRed,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
           Expanded(
@@ -402,7 +434,6 @@ class _PackageSelectionScreenState extends State<PackageSelectionScreen> {
     if (packageData == null) return const SizedBox.shrink();
 
     final isSelected = _selectedPackages.contains(packageName);
-    final isApplied = _appliedPackage == packageName;
 
     return Container(
       width: 280,
@@ -494,50 +525,28 @@ class _PackageSelectionScreenState extends State<PackageSelectionScreen> {
                 ),
               ),
               const SizedBox(width: 8),
-              if (isApplied)
-                Expanded(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: Palette.mainRed.withOpacity(0.1),
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: () => _togglePackageSelection(packageName),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isSelected
+                        ? Palette.mainRed
+                        : Palette.greyBackground,
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Palette.mainRed),
-                    ),
-                    child: Text(
-                      '적용중',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: AppFonts.primaryFont,
-                        fontSize: 12,
-                        color: Palette.mainRed,
-                        fontWeight: FontWeight.bold,
-                      ),
                     ),
                   ),
-                )
-              else
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: () => _togglePackageSelection(packageName),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: isSelected
-                          ? Palette.mainRed
-                          : Palette.greyBackground,
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                    child: Text(
-                      '선택',
-                      style: TextStyle(
-                        fontFamily: AppFonts.primaryFont,
-                        fontSize: 12,
-                        color: isSelected ? Colors.white : Palette.black,
-                      ),
+                  child: Text(
+                    isSelected ? '선택해제' : '선택',
+                    style: TextStyle(
+                      fontFamily: AppFonts.primaryFont,
+                      fontSize: 12,
+                      color: isSelected ? Colors.white : Palette.black,
                     ),
                   ),
                 ),
+              ),
             ],
           ),
         ],

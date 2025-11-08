@@ -52,15 +52,22 @@ class _DiaryActivitySelectionScreenState extends State<DiaryActivitySelectionScr
         date: dateStr,
       );
 
-      if (routineData == null || routineData['items'] == null) {
-        throw Exception('오늘 생성된 일정이 없습니다. 먼저 일정을 추가해주세요.');
-      }
+      final items = routineData?['items'] as List<dynamic>?;
+      print('✅ [DiaryActivitySelectionScreen] 일정 로드 성공: ${items?.length ?? 0}개');
 
-      final items = routineData['items'] as List<dynamic>;
-      print('✅ [DiaryActivitySelectionScreen] 일정 로드 성공: ${items.length}개');
-
-      if (items.isEmpty) {
-        throw Exception('오늘 생성된 일정이 없습니다. 먼저 일정을 추가해주세요.');
+      // 일정이 비어있으면 바로 다음 화면으로 넘어가기
+      if (items == null || items.isEmpty) {
+        print('📝 [DiaryActivitySelectionScreen] 일정이 없어서 바로 추가 입력 화면으로 이동');
+        if (mounted) {
+          // 일정 선택 단계 건너뛰고 바로 추가 입력 화면으로 이동
+          AppTransitions.fade(
+            context,
+            DiaryAdditionalInputScreen(
+              selectedActivities: [], // 빈 리스트 전달
+            ),
+          );
+        }
+        return;
       }
 
       // 일정 데이터를 활동 선택 화면 형식으로 변환
@@ -291,14 +298,16 @@ class _DiaryActivitySelectionScreenState extends State<DiaryActivitySelectionScr
               child: SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
-                  onPressed: _selectedActivities.isNotEmpty
+                  onPressed: _selectedActivities.isNotEmpty || _activities.isEmpty
                       ? () {
                           AppTransitions.fade(
                             context,
                             DiaryAdditionalInputScreen(
-                              selectedActivities: _selectedActivities
-                                  .map((i) => _activities[i])
-                                  .toList(),
+                              selectedActivities: _selectedActivities.isNotEmpty
+                                  ? _selectedActivities
+                                      .map((i) => _activities[i])
+                                      .toList()
+                                  : [], // 일정이 없으면 빈 리스트
                             ),
                           );
                         }

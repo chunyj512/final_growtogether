@@ -852,17 +852,18 @@ class _TodoPageState extends State<TodoPage> {
     final title = todo['title'] as String? ?? '';
     final details = todo['details'] as Map<String, dynamic>?;
     
-    // 설명이 있으면 바로 보기
-    if (details != null && details.isNotEmpty) {
-      AppTransitions.scale(
-        context,
-        TaskDetailPage(
-          taskTitle: title,
-          details: details,
-        ),
-      );
-      return;
-    }
+      // 설명이 있으면 바로 보기
+      if (details != null && details.isNotEmpty) {
+        AppTransitions.scale(
+          context,
+          TaskDetailPage(
+            taskTitle: title,
+            details: details,
+            isExistingTask: true, // 이미 존재하는 일정
+          ),
+        );
+        return;
+      }
     
     // 설명이 없으면 생성
     if (mounted) {
@@ -909,6 +910,7 @@ class _TodoPageState extends State<TodoPage> {
           TaskDetailPage(
             taskTitle: title,
             details: newDetails,
+            isExistingTask: true, // 이미 존재하는 일정
           ),
         );
       }
@@ -1165,7 +1167,6 @@ class _TodoPageState extends State<TodoPage> {
     final content = item['content'] as String? ?? title;
     final hashtags = item['hashtags'] as List<String>? ?? [];
     final icon = item['icon'] as IconData? ?? Icons.check_circle_outline;
-    final color = item['color'] as Color? ?? Colors.white;
     final done = item['done'] as bool? ?? false;
     final isPackageActivity = item['isPackageActivity'] as bool? ?? false;
     final activityDetails = item['activityDetails'] as Map<String, dynamic>?;
@@ -1193,21 +1194,14 @@ class _TodoPageState extends State<TodoPage> {
             decoration: BoxDecoration(
               color: done 
                   ? Palette.mainRed.withOpacity(0.1) // 완료한 일은 연한 빨간색 배경 (색 채움)
-                  : isPackageActivity
-                      ? const Color(0xFFFFF4F2) // 패키지 활동은 분홍색 배경
-                      : color,
+                  : Palette.greyBackground, // 모든 일정은 기본적으로 회색 배경
               borderRadius: BorderRadius.circular(16),
-              border: isPackageActivity
+              border: done
                   ? Border.all(
-                      color: Palette.mainRed,
-                      width: 2,
+                      color: Palette.mainRed.withOpacity(0.3),
+                      width: 1.5,
                     )
-                  : done
-                      ? Border.all(
-                          color: Palette.mainRed.withOpacity(0.3),
-                          width: 1.5,
-                        )
-                  : null, // 완료된 일정은 테두리 추가
+                  : null, // 완료된 일정만 테두리 추가
             ),
             padding: EdgeInsets.all(isSmallScreen ? 12 : 16),
             child: Column(
@@ -1287,10 +1281,7 @@ class _TodoPageState extends State<TodoPage> {
                         if (value == 'delete') {
                           _showDeleteConfirmDialog(item, itemIndex);
                         } else if (value == 'edit') {
-                          // TODO: 수정 기능 구현
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('수정 기능은 준비 중입니다.')),
-                          );
+                          _showEditDialog(item, itemIndex);
                         }
                       },
                       itemBuilder: (context) => [
@@ -1353,6 +1344,469 @@ class _TodoPageState extends State<TodoPage> {
         ),
       ],
     );
+  }
+
+  /// 시간 문자열을 분으로 변환
+  int _timeToMinutes(String timeStr) {
+    final match = RegExp(r'(\d{1,2})[:시](\d{1,2})?').firstMatch(timeStr);
+    if (match == null) return 0;
+    final hour = int.tryParse(match.group(1) ?? '') ?? 0;
+    final minute = int.tryParse(match.group(2) ?? '') ?? 0;
+    return hour * 60 + minute;
+  }
+
+  /// 비어있는 시간대 가져오기 (수정 중인 아이템의 시간은 제외)
+  Future<List<TimeOfDay>> _getAvailableTimeSlotsForEdit(int excludeItemIndex) async {
+    if (_currentChildId == null) return [];
+
+    try {
+      final dateStr = DateFormat('yyyy-MM-dd').format(_selectedDate);
+      
+      // 오늘의 루틴 가져오기
+      final routineData = await _routineRepo.getRoutineRecommendation(
+        childId: _currentChildId!,
+        date: dateStr,
+      );
+
+      // 사용 중인 시간대 추출 (수정 중인 아이템 제외)
+      Set<int> usedMinutes = {};
+      if (routineData != null && routineData['items'] != null) {
+        final items = routineData['items'] as List<dynamic>;
+        for (int i = 0; i < items.length; i++) {
+          if (i == excludeItemIndex) continue; // 수정 중인 아이템은 제외
+          final item = items[i];
+          final timeStr = (item['time'] ?? '').toString();
+          if (timeStr.isNotEmpty) {
+            final minutes = _timeToMinutes(timeStr);
+            if (minutes > 0) {
+              usedMinutes.add(minutes);
+            }
+          }
+        }
+      }
+
+      // 비어있는 시간대 생성 (오전 6시부터 오후 10시까지, 30분 단위)
+      List<TimeOfDay> availableSlots = [];
+      
+      for (int hour = 6; hour < 22; hour++) {
+        for (int minute = 0; minute < 60; minute += 30) {
+          final slotMinutes = hour * 60 + minute;
+          // 사용 중이 아닌 시간대만 추가 (현재 시간 이전/이후 모두 포함)
+          if (!usedMinutes.contains(slotMinutes)) {
+            availableSlots.add(TimeOfDay(hour: hour, minute: minute));
+          }
+        }
+      }
+
+      // 최대 20개 반환
+      return availableSlots.take(20).toList();
+    } catch (e) {
+      print('❌ [TodoPage] 비어있는 시간대 가져오기 실패: $e');
+      return [];
+    }
+  }
+
+  /// 시간 선택 모달 표시
+  Future<TimeOfDay?> _pickTimeForEdit(int excludeItemIndex, TimeOfDay? currentTime) async {
+    if (!mounted) return null;
+    final availableSlots = await _getAvailableTimeSlotsForEdit(excludeItemIndex);
+    if (!mounted) return null;
+    
+    if (availableSlots.isEmpty) {
+      // 비어있는 시간대가 없으면 기본 시간 선택기 사용
+      final initialTime = currentTime ?? TimeOfDay.now();
+      final picked = await showTimePicker(
+        context: context,
+        initialTime: initialTime,
+        initialEntryMode: TimePickerEntryMode.dial,
+      );
+      return picked;
+    }
+
+    // 비어있는 시간대 선택 모달 표시
+    if (!mounted) return null;
+    final picked = await showModalBottomSheet<TimeOfDay>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '비어있는 시간대 선택',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                fontFamily: AppFonts.primaryFont,
+                color: Palette.black,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Flexible(
+              child: GridView.builder(
+                shrinkWrap: true,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 3,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
+                  childAspectRatio: 2.5,
+                ),
+                itemCount: availableSlots.length,
+                itemBuilder: (context, index) {
+                  final slot = availableSlots[index];
+                  final isSelected = currentTime != null &&
+                      currentTime.hour == slot.hour &&
+                      currentTime.minute == slot.minute;
+                  
+                  return GestureDetector(
+                    onTap: () => Navigator.pop(context, slot),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? Palette.mainRed
+                            : Palette.greyBackground,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isSelected
+                              ? Palette.mainRed
+                              : Palette.greyBorder,
+                          width: isSelected ? 2 : 1,
+                        ),
+                      ),
+                      child: Center(
+                        child: Text(
+                          '${slot.hour.toString().padLeft(2, '0')}:${slot.minute.toString().padLeft(2, '0')}',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            fontFamily: AppFonts.primaryFont,
+                            color: isSelected ? Colors.white : Palette.black,
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () {
+                      // null을 반환하여 직접 입력임을 표시
+                      Navigator.pop(context, null);
+                    },
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: Palette.mainRed),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    child: Text(
+                      '직접 입력',
+                      style: TextStyle(
+                        fontFamily: AppFonts.primaryFont,
+                        fontSize: 14,
+                        color: Palette.mainRed,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.pop(context),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Palette.greyBackground,
+                      foregroundColor: Palette.greyText,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    child: Text(
+                      '취소',
+                      style: TextStyle(
+                        fontFamily: AppFonts.primaryFont,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+
+    return picked;
+  }
+
+  /// 직접 시간 입력
+  Future<TimeOfDay?> _pickTimeDirectlyForEdit(TimeOfDay? currentTime) async {
+    if (!mounted) return null;
+    final initialTime = currentTime ?? TimeOfDay.now();
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: initialTime,
+      initialEntryMode: TimePickerEntryMode.dial,
+    );
+    return picked;
+  }
+
+  /// 수정 다이얼로그
+  void _showEditDialog(Map<String, dynamic> item, int itemIndex) {
+    final title = item['title'] as String? ?? '';
+    final time = item['time'] as String? ?? '';
+    
+    // 현재 시간을 TimeOfDay로 변환
+    TimeOfDay? currentTimeOfDay;
+    if (time.isNotEmpty) {
+      final timeMatch = RegExp(r'(\d{1,2}):(\d{1,2})').firstMatch(time);
+      if (timeMatch != null) {
+        final hour = int.tryParse(timeMatch.group(1) ?? '') ?? 0;
+        final minute = int.tryParse(timeMatch.group(2) ?? '') ?? 0;
+        currentTimeOfDay = TimeOfDay(hour: hour, minute: minute);
+      }
+    }
+    
+    final titleController = TextEditingController(text: title);
+    TimeOfDay? selectedTime = currentTimeOfDay;
+    bool _isSaving = false;
+    
+    showDialog(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(
+            '일정 수정',
+            style: TextStyle(
+              fontFamily: AppFonts.primaryFont,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '제목',
+                  style: TextStyle(
+                    fontFamily: AppFonts.primaryFont,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: Palette.black,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: titleController,
+                  decoration: InputDecoration(
+                    hintText: '일정 제목을 입력하세요',
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide(color: Palette.greyBorder),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide(color: Palette.mainRed, width: 2),
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  ),
+                  style: TextStyle(
+                    fontFamily: AppFonts.primaryFont,
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  '시간',
+                  style: TextStyle(
+                    fontFamily: AppFonts.primaryFont,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: Palette.black,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: _isSaving ? null : () async {
+                    if (!context.mounted) return;
+                    final picked = await _pickTimeForEdit(itemIndex, selectedTime);
+                    if (!context.mounted) return;
+                    if (picked != null) {
+                      // 비어있는 시간대에서 선택한 경우
+                      setDialogState(() {
+                        selectedTime = picked;
+                      });
+                    } else {
+                      // 직접 입력 버튼을 눌렀거나 취소한 경우
+                      // null이면 직접 입력 다이얼로그 표시
+                      final directPicked = await _pickTimeDirectlyForEdit(selectedTime);
+                      if (!context.mounted) return;
+                      if (directPicked != null) {
+                        setDialogState(() {
+                          selectedTime = directPicked;
+                        });
+                      }
+                    }
+                  },
+                  icon: const Icon(Icons.access_time, color: Palette.mainRed),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: Palette.mainRed),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  ),
+                  label: Text(
+                    selectedTime == null
+                        ? '시간 선택'
+                        : '선택한 시간: ${selectedTime!.hour.toString().padLeft(2, '0')}:${selectedTime!.minute.toString().padLeft(2, '0')}',
+                    style: TextStyle(
+                      fontFamily: AppFonts.primaryFont,
+                      fontSize: 14,
+                      color: Palette.mainRed,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: _isSaving ? null : () => Navigator.pop(context),
+              child: Text(
+                '취소',
+                style: TextStyle(
+                  fontFamily: AppFonts.primaryFont,
+                  color: Palette.greyText,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: _isSaving ? null : () async {
+                final newTitle = titleController.text.trim();
+                
+                if (newTitle.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('제목을 입력해주세요.'),
+                      backgroundColor: Colors.red,
+                    ),
+                  );
+                  return;
+                }
+                
+                if (selectedTime == null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('시간을 선택해주세요.'),
+                      backgroundColor: Colors.red,
+                    ),
+                  );
+                  return;
+                }
+                
+                final newTime = '${selectedTime!.hour.toString().padLeft(2, '0')}:${selectedTime!.minute.toString().padLeft(2, '0')}';
+                
+                setDialogState(() {
+                  _isSaving = true;
+                });
+                
+                try {
+                  await _updateRoutineItem(item, itemIndex, newTitle, newTime);
+                  if (context.mounted) {
+                    Navigator.pop(context);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('수정되었습니다.'),
+                        backgroundColor: Palette.mainRed,
+                      ),
+                    );
+                  }
+                } catch (e) {
+                  setDialogState(() {
+                    _isSaving = false;
+                  });
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('수정 실패: ${e.toString()}'),
+                        backgroundColor: Colors.red,
+                      ),
+                    );
+                  }
+                }
+              },
+              child: _isSaving
+                  ? SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        valueColor: AlwaysStoppedAnimation<Color>(Palette.mainRed),
+                      ),
+                    )
+                  : Text(
+                      '저장',
+                      style: TextStyle(
+                        fontFamily: AppFonts.primaryFont,
+                        color: Palette.mainRed,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 루틴 아이템 수정
+  Future<void> _updateRoutineItem(
+    Map<String, dynamic> item,
+    int itemIndex,
+    String newTitle,
+    String newTime,
+  ) async {
+    if (_currentChildId == null) return;
+    
+    try {
+      final dateStr = DateFormat('yyyy-MM-dd').format(_selectedDate);
+      final todoProvider = Provider.of<TodoProvider>(context, listen: false);
+      
+      // Firestore에서 수정
+      await _routineRepo.updateRoutineItem(
+        childId: _currentChildId!,
+        date: dateStr,
+        itemIndex: itemIndex,
+        newTitle: newTitle,
+        newTime: newTime,
+      );
+      
+      // Provider 새로고침
+      await todoProvider.loadRoutineRecommendation(
+        childId: _currentChildId!,
+        date: dateStr,
+      );
+      
+      print('✅ [TodoPage] 루틴 아이템 수정 완료: index=$itemIndex');
+    } catch (e) {
+      print('❌ [TodoPage] 수정 실패: $e');
+      rethrow;
+    }
   }
 
   /// 삭제 확인 다이얼로그

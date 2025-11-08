@@ -72,8 +72,8 @@ export const recommendRoutineV2 = onRequest(
       
       console.debug(`[recommendRoutineV2] 템플릿 검색 시작: rhythmType=${rhythm}, age=${age}`);
 
-      // 나이가 36개월을 초과하면 36개월로 제한 (최대 템플릿 범위)
-      const searchAge = Math.min(age, 36);
+      // 나이가 60개월을 초과하면 60개월로 제한 (최대 템플릿 범위)
+      const searchAge = Math.min(age, 60);
       
       const tmplSnap = await db
         .collection('routine_templates_v2')
@@ -106,12 +106,12 @@ export const recommendRoutineV2 = onRequest(
           assertTemplateV2(template);
         console.debug(`[recommendRoutineV2] 기본 템플릿 사용: ${fallbackSnap.docs[0].id}`);
       } else {
-          // 최종 Fallback: 31-36개월 템플릿 사용 (가장 큰 연령대)
-          console.debug(`[recommendRoutineV2] 최종 Fallback: 31-36개월 템플릿 검색`);
+          // 최종 Fallback: 49-60개월 템플릿 사용 (가장 큰 연령대)
+          console.debug(`[recommendRoutineV2] 최종 Fallback: 49-60개월 템플릿 검색`);
           const finalFallback = await db
             .collection('routine_templates_v2')
-            .where('ageMin', '==', 31)
-            .where('ageMax', '==', 36)
+            .where('ageMin', '==', 49)
+            .where('ageMax', '==', 60)
             .where('rhythmType', '==', rhythm)
             .limit(1)
             .get();
@@ -121,11 +121,11 @@ export const recommendRoutineV2 = onRequest(
             assertTemplateV2(template);
             console.debug(`[recommendRoutineV2] 최종 Fallback 템플릿 사용: ${finalFallback.docs[0].id}`);
           } else {
-            // 리듬 타입 없이 31-36개월 템플릿
+            // 리듬 타입 없이 49-60개월 템플릿
             const lastResort = await db
               .collection('routine_templates_v2')
-              .where('ageMin', '==', 31)
-              .where('ageMax', '==', 36)
+              .where('ageMin', '==', 49)
+              .where('ageMax', '==', 60)
               .limit(1)
               .get();
             

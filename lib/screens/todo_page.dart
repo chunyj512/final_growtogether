@@ -453,7 +453,6 @@ class _TodoPageState extends State<TodoPage> {
     final content = item['content'] as String;
     final hashtags = item['hashtags'] as List<String>;
     final icon = item['icon'] as IconData;
-    final color = item['color'] as Color;
     final done = item['done'] as bool? ?? false;
     final isPackageActivity = item['isPackageActivity'] as bool? ?? false;
     final activityDetails = item['activityDetails'] as Map<String, dynamic>?;
@@ -480,14 +479,8 @@ class _TodoPageState extends State<TodoPage> {
             decoration: BoxDecoration(
               color: done 
                   ? const Color(0xFFFFF0F0) // 완료한 일은 핑크색 배경
-                  : color,
+                  : Palette.greyBackground, // 모든 일정은 기본적으로 회색 배경
               borderRadius: BorderRadius.circular(16),
-              border: isPackageActivity
-                  ? Border.all(
-                      color: Palette.mainRed,
-                      width: 2,
-                    )
-                  : null, // 팩으로 추가된 것은 테두리 표시
             ),
             padding: const EdgeInsets.all(16),
             child: Column(

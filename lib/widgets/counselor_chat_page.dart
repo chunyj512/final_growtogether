@@ -172,6 +172,7 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
       final messages = _buildMessagesForGPT(widget.systemPrompt);
       final result = await GptService().getAnswerFromMessages(messages);
 
+      if (!mounted) return;
       setState(() {
         _chatHistory.add({'role': 'assistant', 'message': result});
         _isLoading = false;
@@ -179,13 +180,14 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
       _scrollToBottom();
 
       final actions = extractRecommendedActions(result);
-      if (actions.isNotEmpty) {
+      if (actions.isNotEmpty && mounted) {
         setState(() {
           _todoSuggestion = actions.first;
           _showPopup = true;
         });
       }
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _chatHistory.add({
           'role': 'assistant',
@@ -510,11 +512,13 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
                 child: TodoRecommendPopup(
                   recommendationText: _todoSuggestion,
                   onAdd: () async {
+                    if (!mounted) return;
                     setState(() => _showPopup = false);
                     _scrollToBottom();
                     
                     // 비어있는 시간대 가져오기
                     final availableSlots = await _getAvailableTimeSlots();
+                    if (!mounted) return;
                     
                     // 시간 선택 모달 표시
                     TimeOfDay? selectedTime;
@@ -644,11 +648,13 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
                       selectedTime = await _pickTimeDirectly();
                     }
                     
+                    if (!mounted) return;
                     if (selectedTime != null) {
                       _addTodoDirectly(_todoSuggestion, selectedTime);
                     }
                   },
                   onEdit: () async {
+                    if (!mounted) return;
                     setState(() => _showPopup = false);
                     _scrollToBottom();
 
@@ -682,10 +688,12 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
                         ],
                       ),
                     );
+                    if (!mounted) return;
 
                     if (editedTitle != null && editedTitle.isNotEmpty) {
                       // 수정된 제목으로 시간 선택
                       final availableSlots = await _getAvailableTimeSlots();
+                      if (!mounted) return;
                       TimeOfDay? selectedTime;
                       
                       if (availableSlots.isNotEmpty) {
@@ -811,6 +819,7 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
                       } else {
                         selectedTime = await _pickTimeDirectly();
                       }
+                      if (!mounted) return;
                       
                       if (selectedTime != null) {
                         _addTodoDirectly(editedTitle, selectedTime);
@@ -818,6 +827,7 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
                     }
                   },
                   onDismiss: () {
+                    if (!mounted) return;
                     setState(() => _showPopup = false);
                     _scrollToBottom();
                   },

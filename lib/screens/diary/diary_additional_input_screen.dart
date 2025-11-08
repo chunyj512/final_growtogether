@@ -54,7 +54,9 @@ class _DiaryAdditionalInputScreenState extends State<DiaryAdditionalInputScreen>
             ),
             const SizedBox(height: 8),
             Text(
-              'STEP 02 : 추가로 남기고 싶은 기록이 있나요?',
+              widget.selectedActivities.isEmpty
+                  ? '오늘의 기록을 남겨볼까요?'
+                  : 'STEP 02 : 추가로 남기고 싶은 기록이 있나요?',
               style: TextStyle(
                 fontFamily: AppFonts.primaryFont,
                 fontSize: 16,
@@ -63,7 +65,9 @@ class _DiaryAdditionalInputScreenState extends State<DiaryAdditionalInputScreen>
             ),
             const SizedBox(height: 4),
             Text(
-              '오늘 아이에게 어떤 변화가 있었나요? 작은 시도나 웃음도 괜찮아요.',
+              widget.selectedActivities.isEmpty
+                  ? '오늘 아이에게 어떤 일이 있었나요? 자유롭게 적어주세요.'
+                  : '오늘 아이에게 어떤 변화가 있었나요? 작은 시도나 웃음도 괜찮아요.',
               style: TextStyle(
                 fontFamily: AppFonts.primaryFont,
                 fontSize: 14,

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:intl/intl.dart';
 
 /// 일기 생성 관련 API 호출을 담당하는 Repository
 class DiaryRepo {
@@ -185,6 +186,50 @@ class DiaryRepo {
   Future<bool> hasDiary(String date) async {
     final diary = await getDiary(date);
     return diary != null;
+  }
+
+  /// 특정 월의 일기 목록 조회 (성능 최적화용)
+  /// 
+  /// 입력:
+  /// - year: 연도
+  /// - month: 월 (1-12)
+  /// 
+  /// 출력(Set<String>): 일기가 있는 날짜들의 Set (YYYY-MM-DD 형식)
+  Future<Set<String>> getDiaryDatesForMonth(int year, int month) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      throw Exception('로그인이 필요합니다.');
+    }
+
+    print('📅 [getDiaryDatesForMonth] 월별 일기 조회 시작: $year-$month');
+
+    try {
+      // 해당 월의 첫날과 마지막날 계산
+      final firstDay = DateTime(year, month, 1);
+      final lastDay = DateTime(year, month + 1, 0);
+      
+      final startDate = DateFormat('yyyy-MM-dd').format(firstDay);
+      final endDate = DateFormat('yyyy-MM-dd').format(lastDay);
+
+      // Firestore 쿼리로 해당 월의 일기 문서들 가져오기
+      final diariesSnapshot = await _db
+          .collection('users')
+          .doc(user.uid)
+          .collection('diaries')
+          .where('date', isGreaterThanOrEqualTo: startDate)
+          .where('date', isLessThanOrEqualTo: endDate)
+          .get();
+
+      final diaryDates = diariesSnapshot.docs
+          .map((doc) => doc.id) // 문서 ID가 날짜 (YYYY-MM-DD)
+          .toSet();
+
+      print('✅ [getDiaryDatesForMonth] 일기 조회 성공: ${diaryDates.length}개');
+      return diaryDates;
+    } catch (e) {
+      print('❌ [getDiaryDatesForMonth] 일기 조회 실패: $e');
+      rethrow;
+    }
   }
 }
 

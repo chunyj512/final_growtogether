@@ -21,11 +21,27 @@ class _CalendarScreenState extends State<CalendarScreen> {
   DateTime _focusedDay = DateTime.now();
   DateTime? _selectedDay;
   final DiaryRepo _diaryRepo = DiaryRepo();
+  Set<String> _diaryDates = {}; // 일기가 있는 날짜들 (YYYY-MM-DD 형식)
 
   @override
   void initState() {
     super.initState();
     _selectedDay = _focusedDay;
+    _loadDiaryDatesForMonth(_focusedDay.year, _focusedDay.month);
+  }
+
+  /// 해당 월의 일기 목록 로드
+  Future<void> _loadDiaryDatesForMonth(int year, int month) async {
+    try {
+      final dates = await _diaryRepo.getDiaryDatesForMonth(year, month);
+      if (mounted) {
+        setState(() {
+          _diaryDates = dates;
+        });
+      }
+    } catch (e) {
+      print('❌ [CalendarScreen] 일기 목록 로드 실패: $e');
+    }
   }
 
   /// 날짜 클릭 시 일기 조회
@@ -71,9 +87,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 IconButton(
                   icon: Icon(Icons.arrow_back_ios_new_rounded, color: mainColor),
                   onPressed: () {
+                    final newFocusedDay = DateTime(_focusedDay.year, _focusedDay.month - 1);
                     setState(() {
-                      _focusedDay = DateTime(_focusedDay.year, _focusedDay.month - 1);
+                      _focusedDay = newFocusedDay;
                     });
+                    _loadDiaryDatesForMonth(newFocusedDay.year, newFocusedDay.month);
                   },
                 ),
                 Column(
@@ -94,9 +112,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 IconButton(
                   icon: Icon(Icons.arrow_forward_ios_rounded, color: mainColor),
                   onPressed: () {
+                    final newFocusedDay = DateTime(_focusedDay.year, _focusedDay.month + 1);
                     setState(() {
-                      _focusedDay = DateTime(_focusedDay.year, _focusedDay.month + 1);
+                      _focusedDay = newFocusedDay;
                     });
+                    _loadDiaryDatesForMonth(newFocusedDay.year, newFocusedDay.month);
                   },
                 ),
               ],
@@ -110,6 +130,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
               selectedDayPredicate: (day) => isSameDay(_selectedDay, day),
               onDaySelected: (selectedDay, focusedDay) {
                 _onDaySelected(selectedDay, focusedDay);
+              },
+              onPageChanged: (focusedDay) {
+                setState(() {
+                  _focusedDay = focusedDay;
+                });
+                _loadDiaryDatesForMonth(focusedDay.year, focusedDay.month);
               },
               headerVisible: false,
               calendarStyle: CalendarStyle(
@@ -135,7 +161,31 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 weekdayStyle: TextStyle(color: Colors.black87),
                 weekendStyle: TextStyle(color: mainColor),
               ),
-              calendarBuilders: CalendarBuilders(),
+              eventLoader: (day) {
+                // 일기가 있는 날짜면 빈 리스트가 아닌 리스트 반환 (마커 표시용)
+                final dateStr = DateFormat('yyyy-MM-dd').format(day);
+                return _diaryDates.contains(dateStr) ? [1] : [];
+              },
+              calendarBuilders: CalendarBuilders(
+                markerBuilder: (context, date, events) {
+                  // 일기가 있는 날짜에 작은 점 표시
+                  final dateStr = DateFormat('yyyy-MM-dd').format(date);
+                  if (_diaryDates.contains(dateStr)) {
+                    return Positioned(
+                      bottom: 1,
+                      child: Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: mainColor,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    );
+                  }
+                  return SizedBox.shrink();
+                },
+              ),
             ),
             Expanded(child: Container()), // 이후 일정 리스트 들어갈 부분
             // 일기 생성 버튼

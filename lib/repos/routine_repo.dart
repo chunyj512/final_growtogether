@@ -398,4 +398,67 @@ class RoutineRepo {
       rethrow;
     }
   }
+
+  /// 루틴 아이템 수정
+  /// 
+  /// 입력:
+  /// - childId: 아이 ID
+  /// - date: 날짜 (YYYY-MM-DD 형식)
+  /// - itemIndex: items 배열에서의 인덱스
+  /// - newTitle: 새로운 제목
+  /// - newTime: 새로운 시간 (HH:mm 형식)
+  Future<void> updateRoutineItem({
+    required String childId,
+    required String date,
+    required int itemIndex,
+    required String newTitle,
+    required String newTime,
+  }) async {
+    try {
+      final recId = '${date}_$childId';
+      final docRef = _db.collection('routine_recommendations').doc(recId);
+      final doc = await docRef.get();
+      
+      if (!doc.exists) {
+        throw Exception('루틴 추천 데이터를 찾을 수 없습니다.');
+      }
+      
+      final data = doc.data()!;
+      final items = List<Map<String, dynamic>>.from(data['items'] as List);
+      
+      if (itemIndex < 0 || itemIndex >= items.length) {
+        throw Exception('유효하지 않은 아이템 인덱스입니다.');
+      }
+      
+      // 아이템 수정
+      items[itemIndex]['title'] = newTitle;
+      items[itemIndex]['time'] = newTime;
+      items[itemIndex]['content'] = newTitle; // content도 함께 업데이트
+      
+      // 시간순으로 정렬
+      int timeToMinutes(String timeStr) {
+        final match = RegExp(r'(\d{1,2})[:시](\d{1,2})?').firstMatch(timeStr);
+        if (match == null) return 0;
+        final hour = int.tryParse(match.group(1) ?? '') ?? 0;
+        final minute = int.tryParse(match.group(2) ?? '') ?? 0;
+        return hour * 60 + minute;
+      }
+      
+      items.sort((a, b) {
+        final aTime = timeToMinutes((a['time'] ?? '').toString());
+        final bTime = timeToMinutes((b['time'] ?? '').toString());
+        return aTime.compareTo(bTime);
+      });
+      
+      await docRef.update({
+        'items': items,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      
+      print('✅ [RoutineRepo] 루틴 아이템 수정: index=$itemIndex, title=$newTitle, time=$newTime');
+    } catch (e) {
+      print('❌ [RoutineRepo] 루틴 아이템 수정 실패: $e');
+      rethrow;
+    }
+  }
 }
