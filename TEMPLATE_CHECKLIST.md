@@ -137,14 +137,38 @@
 
 ## 🎉 완료 상태
 
-모든 연령대의 템플릿이 완성되었습니다! `functions/seedTemplatesV2.js` 파일에 모든 템플릿이 포함되어 있습니다.
+모든 연령대의 템플릿이 완성되었습니다! `functions/seed/seedTemplatesV2TagPool.js` 파일에 모든 템플릿이 포함되어 있습니다.
 
 ### 실행 방법
 
 ```bash
 cd functions
-node seedTemplatesV2.js
+node seed/seedTemplatesV2TagPool.js
 ```
 
-이 명령어로 Firestore의 `routine_templates` 컬렉션에 모든 템플릿이 생성/업데이트됩니다.
+이 명령어로 Firestore의 `routine_templates_v2` 컬렉션에 모든 템플릿이 생성/업데이트됩니다.
+
+### 템플릿 구조 (V2)
+
+V2 템플릿은 `timeBlocks` + `fallbackActivities` 구조를 사용합니다:
+
+```javascript
+{
+  id: '0_3m_active_morning_v2',
+  schemaVersion: 2,
+  ageMin: 0,
+  ageMax: 3,
+  rhythmType: 'active_morning',
+  timeBlocks: [
+    { time: '06:00', tags: ['care', 'bonding'] },
+    { time: '07:00', tags: ['meal'] },
+    // ...
+  ],
+  fallbackActivities: {
+    care: [{ activity: '기저귀 갈기', tip: '...' }],
+    meal: [{ activity: '수유', tip: '...' }],
+    // ...
+  }
+}
+```
 

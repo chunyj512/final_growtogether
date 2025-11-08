@@ -148,6 +148,53 @@ class _TodoPageState extends State<TodoPage> {
     
     setState(() => _isLoading = true);
     
+    // 전체 화면 로딩 다이얼로그 표시
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => PopScope(
+        canPop: false, // 뒤로가기 방지
+        child: Dialog(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const CircularProgressIndicator(
+                  valueColor: AlwaysStoppedAnimation<Color>(Palette.mainRed),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  '하루 일정 생성 중...',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: Palette.black,
+                    fontFamily: AppFonts.primaryFont,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '잠시만 기다려주세요',
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: Palette.greyText,
+                    fontFamily: AppFonts.primaryFont,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    
     try {
       final date = DateFormat('yyyy-MM-dd').format(_selectedDate);
       
@@ -170,6 +217,11 @@ class _TodoPageState extends State<TodoPage> {
         date: date,
       );
       
+      // 로딩 다이얼로그 닫기
+      if (mounted) {
+        Navigator.of(context).pop();
+      }
+      
       // 성공 메시지
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -181,6 +233,12 @@ class _TodoPageState extends State<TodoPage> {
       }
     } catch (e) {
       print('❌ [TodoPage] 루틴 추천 실패: $e');
+      
+      // 로딩 다이얼로그 닫기
+      if (mounted) {
+        Navigator.of(context).pop();
+      }
+      
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

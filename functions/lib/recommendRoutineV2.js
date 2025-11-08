@@ -42,6 +42,7 @@ const params_1 = require("firebase-functions/params");
 const admin = __importStar(require("firebase-admin"));
 const overrides_js_1 = require("./lib/overrides.js");
 const validators_js_1 = require("./lib/validators.js");
+const time_js_1 = require("./lib/time.js");
 if (!admin.apps.length)
     admin.initializeApp();
 const db = admin.firestore();
@@ -85,20 +86,24 @@ exports.recommendRoutineV2 = (0, https_1.onRequest)({
             return;
         }
         const child = childSnap.data();
-        console.debug(`[recommendRoutineV2] child 로드: ageMonth=${child.ageMonth || child.ageInMonths}, sleepPattern=${child.sleepPattern}`);
+        const age = child.ageMonth || child.ageInMonths || 12;
         const rhythm = child.rhythmType || pickRhythm(child);
-        const age = child.ageInMonths || child.ageMonth || 12;
         const selected = child.selectedPackages || [];
+        console.debug(`[recommendRoutineV2] child 로드: ageMonth=${child.ageMonth}, ageInMonths=${child.ageInMonths}, sleepPattern=${child.sleepPattern}`);
         console.debug(`[recommendRoutineV2] 선택된 리듬: ${rhythm}, 나이: ${age}개월`);
         // 2) Template v2 로드
         let template = null;
+        console.debug(`[recommendRoutineV2] 템플릿 검색 시작: rhythmType=${rhythm}, age=${age}`);
+        // 나이가 36개월을 초과하면 36개월로 제한 (최대 템플릿 범위)
+        const searchAge = Math.min(age, 36);
         const tmplSnap = await db
             .collection('routine_templates_v2')
-            .where('ageMin', '<=', age)
-            .where('ageMax', '>=', age)
             .where('rhythmType', '==', rhythm)
+            .where('ageMax', '>=', searchAge)
+            .where('ageMin', '<=', searchAge)
             .limit(1)
             .get();
+        console.debug(`[recommendRoutineV2] 메인 쿼리 결과: ${tmplSnap.size}개 (검색 나이: ${searchAge}개월)`);
         if (!tmplSnap.empty) {
             template = tmplSnap.docs[0].data();
             (0, validators_js_1.assertTemplateV2)(template);
@@ -106,16 +111,48 @@ exports.recommendRoutineV2 = (0, https_1.onRequest)({
         }
         else {
             // Fallback: 리듬 타입 없이 검색
+            console.debug(`[recommendRoutineV2] Fallback 쿼리 시작: age=${searchAge}`);
             const fallbackSnap = await db
                 .collection('routine_templates_v2')
-                .where('ageMin', '<=', age)
-                .where('ageMax', '>=', age)
+                .where('ageMax', '>=', searchAge)
+                .where('ageMin', '<=', searchAge)
                 .limit(1)
                 .get();
+            console.debug(`[recommendRoutineV2] Fallback 쿼리 결과: ${fallbackSnap.size}개`);
             if (!fallbackSnap.empty) {
                 template = fallbackSnap.docs[0].data();
                 (0, validators_js_1.assertTemplateV2)(template);
                 console.debug(`[recommendRoutineV2] 기본 템플릿 사용: ${fallbackSnap.docs[0].id}`);
+            }
+            else {
+                // 최종 Fallback: 31-36개월 템플릿 사용 (가장 큰 연령대)
+                console.debug(`[recommendRoutineV2] 최종 Fallback: 31-36개월 템플릿 검색`);
+                const finalFallback = await db
+                    .collection('routine_templates_v2')
+                    .where('ageMin', '==', 31)
+                    .where('ageMax', '==', 36)
+                    .where('rhythmType', '==', rhythm)
+                    .limit(1)
+                    .get();
+                if (!finalFallback.empty) {
+                    template = finalFallback.docs[0].data();
+                    (0, validators_js_1.assertTemplateV2)(template);
+                    console.debug(`[recommendRoutineV2] 최종 Fallback 템플릿 사용: ${finalFallback.docs[0].id}`);
+                }
+                else {
+                    // 리듬 타입 없이 31-36개월 템플릿
+                    const lastResort = await db
+                        .collection('routine_templates_v2')
+                        .where('ageMin', '==', 31)
+                        .where('ageMax', '==', 36)
+                        .limit(1)
+                        .get();
+                    if (!lastResort.empty) {
+                        template = lastResort.docs[0].data();
+                        (0, validators_js_1.assertTemplateV2)(template);
+                        console.debug(`[recommendRoutineV2] 최후의 템플릿 사용: ${lastResort.docs[0].id}`);
+                    }
+                }
             }
         }
         if (!template) {
@@ -145,14 +182,14 @@ exports.recommendRoutineV2 = (0, https_1.onRequest)({
         // 5) Fallbacks 채우기
         (0, overrides_js_1.fillFallbacks)(slots, template.fallbackActivities);
         console.debug(`[recommendRoutineV2] Fallback 적용 완료`);
-        // 6) 정렬 (시간순, package 우선)
+        // 6) 정렬 (시간순만)
+        console.debug(`[recommendRoutineV2] 정렬 전:`, slots.map(s => `${s.time} (${(0, time_js_1.toMinutes)(s.time)}분)`).join(', '));
         slots.sort((a, b) => {
-            const aPriority = a.__source === 'package' ? 0 : 1;
-            const bPriority = b.__source === 'package' ? 0 : 1;
-            if (aPriority !== bPriority)
-                return aPriority - bPriority;
-            return a.time < b.time ? -1 : a.time > b.time ? 1 : 0;
+            const aMin = (0, time_js_1.toMinutes)(a.time);
+            const bMin = (0, time_js_1.toMinutes)(b.time);
+            return aMin - bMin;
         });
+        console.debug(`[recommendRoutineV2] 정렬 후:`, slots.map(s => `${s.time} (${(0, time_js_1.toMinutes)(s.time)}분)`).join(', '));
         // 7) 최종 아이템 형식으로 변환
         const items = slots
             .filter(s => s.activity) // activity가 있는 것만
@@ -162,6 +199,11 @@ exports.recommendRoutineV2 = (0, https_1.onRequest)({
             tip: s.tip || '',
             tags: s.tags,
         }));
+        // 빈 슬롯이 있는지 확인
+        const emptySlots = slots.filter(s => !s.activity);
+        if (emptySlots.length > 0) {
+            console.warn(`[recommendRoutineV2] 활동이 없는 슬롯 ${emptySlots.length}개:`, emptySlots.map(s => `${s.time} [${s.tags.join(',')}]`));
+        }
         // 8) Firestore에 저장
         const recId = `${date}_${childId}`;
         await db.collection('routine_recommendations').doc(recId).set({

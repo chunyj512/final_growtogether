@@ -251,7 +251,8 @@ class RoutineRepo {
       // 완료 상태 업데이트
       items[itemIndex]['completed'] = completed;
       if (completed) {
-        items[itemIndex]['completedAt'] = FieldValue.serverTimestamp();
+        // 배열 내부에는 serverTimestamp()를 사용할 수 없으므로 Timestamp 객체 사용
+        items[itemIndex]['completedAt'] = Timestamp.now();
       } else {
         items[itemIndex].remove('completedAt');
       }

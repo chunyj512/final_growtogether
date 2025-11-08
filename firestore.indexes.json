@@ -68,8 +68,8 @@
       "collectionGroup": "routine_templates_v2",
       "queryScope": "COLLECTION",
       "fields": [
-        { "fieldPath": "ageMin", "order": "ASCENDING" },
-        { "fieldPath": "ageMax", "order": "ASCENDING" }
+        { "fieldPath": "ageMax", "order": "ASCENDING" },
+        { "fieldPath": "ageMin", "order": "ASCENDING" }
       ]
     },
     {
