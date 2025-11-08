@@ -5,7 +5,6 @@ import 'package:growtogether/widgets/todo_recommend_popup.dart';
 import 'package:provider/provider.dart';
 import 'package:growtogether/providers/todo_provider.dart';
 import 'package:growtogether/utils/gpt_utils.dart';
-import 'package:growtogether/providers/calendar_provider.dart';
 import 'package:growtogether/screens/calendar/add_schedule_bottom_screen.dart';
 import 'package:growtogether/screens/home/home_page.dart';
 import 'package:growtogether/screens/calendar/calendar_screen.dart';
@@ -13,8 +12,9 @@ import 'package:growtogether/screens/todo/todo_page.dart';
 import 'package:growtogether/screens/settings/settings_screen.dart';
 import 'package:growtogether/utils/page_transitions.dart';
 import 'package:growtogether/repos/todo_ai_repo.dart';
-import 'package:growtogether/repos/todo_repo.dart';
+import 'package:growtogether/repos/routine_repo.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:intl/intl.dart';
 
 class CounselorChatPage extends StatefulWidget {
   final String counselorName;
@@ -43,6 +43,7 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
   String _todoSuggestion = "";
   bool _isLoading = false;
   final TodoAiRepo _todoAiRepo = TodoAiRepo();
+  final RoutineRepo _routineRepo = RoutineRepo();
 
   @override
   void dispose() {
@@ -103,8 +104,6 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
     }
   }
 
-  final TodoRepo _todoRepo = TodoRepo();
-
   /// 시간 문자열을 DateTime으로 파싱
   /// "HH:mm - HH:mm" 또는 "HH:mm" 형식 지원
   DateTime? _parseTimeString(String timeStr, {bool isStart = true}) {
@@ -149,37 +148,40 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
 
     final title = todo['title'] ?? '제목 없음';
     final timeStr = todo['time'] ?? '시간 미정';
+    final description = todo['description'] ?? '';
     
     // 시간 파싱
     final startTime = _parseTimeString(timeStr, isStart: true);
-    final endTime = _parseTimeString(timeStr, isStart: false);
     
-    // 기본 시간 설정 (시간이 없으면 1시간 후로 설정)
+    // 기본 시간 설정 (시간이 없으면 현재 시간으로 설정)
     final now = DateTime.now();
     final defaultStart = startTime ?? now;
-    final defaultEnd = endTime ?? defaultStart.add(const Duration(hours: 1));
+    final dateStr = DateFormat('yyyy-MM-dd').format(defaultStart);
+    
+    // 시간을 HH:mm 형식으로 변환
+    String formattedTime = timeStr;
+    if (startTime != null) {
+      formattedTime = '${startTime.hour.toString().padLeft(2, '0')}:${startTime.minute.toString().padLeft(2, '0')}';
+    } else if (timeStr == '시간 미정') {
+      formattedTime = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+    }
 
     try {
-      // Firestore에 투두 저장 (일정도 함께 생성)
-      await _todoRepo.saveTodo(
-        title: title,
-        start: defaultStart,
-        end: defaultEnd,
-        assignedToUid: user.uid, // 현재 사용자에게 할당
-        createEvent: true, // 일정도 함께 생성
-        eventContent: todo['description'],
+      // routine_recommendations에 추가
+      await _routineRepo.addManualRoutineItem(
+        childId: user.uid,
+        date: dateStr,
+        time: formattedTime,
+        activity: title,
+        tip: description,
       );
 
-      // TodoProvider에 추가 (로컬 상태 업데이트)
-      context.read<TodoProvider>().addTodo({
-        'title': title,
-        'time': timeStr,
-        if (todo['description'] != null) 'description': todo['description']!,
-      });
-
-      // CalendarProvider에 추가 (로컬 상태 업데이트)
-      final event = CalendarEvent(title: title, date: defaultStart);
-      context.read<CalendarProvider>().addEvent(event);
+      // TodoProvider 새로고침
+      final todoProvider = context.read<TodoProvider>();
+      await todoProvider.loadRoutineRecommendation(
+        childId: user.uid,
+        date: dateStr,
+      );
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -188,7 +190,7 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
         ),
       );
     } catch (e) {
-      print('투두 저장 실패: $e');
+      print('❌ [CounselorChatPage] 일정 추가 실패: $e');
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('일정 추가에 실패했습니다: $e'),
@@ -402,7 +404,33 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
 
                     // 빈 시간대 추천 (오늘 날짜 기준)
                     final today = DateTime.now();
-                    final calendarEvents = context.read<CalendarProvider>().getEventsForDay(today);
+                    final dateStr = DateFormat('yyyy-MM-dd').format(today);
+                    final user = FirebaseAuth.instance.currentUser;
+                    
+                    // routine_recommendations에서 오늘 일정 가져오기
+                    List<String> existingTimes = [];
+                    if (user != null) {
+                      try {
+                        final routineData = await _routineRepo.getRoutineRecommendation(
+                          childId: user.uid,
+                          date: dateStr,
+                        );
+                        if (routineData != null && routineData['items'] != null) {
+                          final items = routineData['items'] as List<dynamic>;
+                          existingTimes = items.map((item) {
+                            final timeStr = (item['time'] ?? '').toString();
+                            final match = RegExp(r'(\d{1,2})[:시](\d{1,2})?').firstMatch(timeStr);
+                            if (match != null) {
+                              final hour = int.tryParse(match.group(1) ?? '') ?? 0;
+                              return hour.toString();
+                            }
+                            return '';
+                          }).where((h) => h.isNotEmpty).toList();
+                        }
+                      } catch (e) {
+                        print('일정 로드 실패: $e');
+                      }
+                    }
                     
                     // 간단한 시간 추천: 오전 10시 또는 오후 2시
                     TimeOfDay? suggestedStart;
@@ -410,10 +438,7 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
                     
                     // 오전 10시가 비어있으면 추천
                     final morningTime = TimeOfDay(hour: 10, minute: 0);
-                    final hasMorningConflict = calendarEvents.any((e) {
-                      final eventTime = e.date;
-                      return eventTime.hour == 10;
-                    });
+                    final hasMorningConflict = existingTimes.contains('10');
                     
                     if (!hasMorningConflict) {
                       suggestedStart = morningTime;
@@ -465,16 +490,39 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
 
                     // 빈 시간대 추천
                     final today = DateTime.now();
-                    final calendarEvents = context.read<CalendarProvider>().getEventsForDay(today);
+                    final dateStr = DateFormat('yyyy-MM-dd').format(today);
+                    final user = FirebaseAuth.instance.currentUser;
+                    
+                    // routine_recommendations에서 오늘 일정 가져오기
+                    List<String> existingTimes = [];
+                    if (user != null) {
+                      try {
+                        final routineData = await _routineRepo.getRoutineRecommendation(
+                          childId: user.uid,
+                          date: dateStr,
+                        );
+                        if (routineData != null && routineData['items'] != null) {
+                          final items = routineData['items'] as List<dynamic>;
+                          existingTimes = items.map((item) {
+                            final timeStr = (item['time'] ?? '').toString();
+                            final match = RegExp(r'(\d{1,2})[:시](\d{1,2})?').firstMatch(timeStr);
+                            if (match != null) {
+                              final hour = int.tryParse(match.group(1) ?? '') ?? 0;
+                              return hour.toString();
+                            }
+                            return '';
+                          }).where((h) => h.isNotEmpty).toList();
+                        }
+                      } catch (e) {
+                        print('일정 로드 실패: $e');
+                      }
+                    }
                     
                     TimeOfDay? suggestedStart;
                     TimeOfDay? suggestedEnd;
                     
                     final morningTime = TimeOfDay(hour: 10, minute: 0);
-                    final hasMorningConflict = calendarEvents.any((e) {
-                      final eventTime = e.date;
-                      return eventTime.hour == 10;
-                    });
+                    final hasMorningConflict = existingTimes.contains('10');
                     
                     if (!hasMorningConflict) {
                       suggestedStart = morningTime;

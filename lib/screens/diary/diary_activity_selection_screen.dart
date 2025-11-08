@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../../theme/palette.dart';
 import '../../theme/fonts.dart';
 import '../../repos/routine_repo.dart';
@@ -27,7 +28,7 @@ class _DiaryActivitySelectionScreenState extends State<DiaryActivitySelectionScr
     _loadTodayRoutine();
   }
 
-  /// 오늘 생성된 루틴 추천 데이터 로드
+  /// 오늘의 일정(routine_recommendations) 로드
   Future<void> _loadTodayRoutine() async {
     setState(() {
       _isLoading = true;
@@ -35,41 +36,52 @@ class _DiaryActivitySelectionScreenState extends State<DiaryActivitySelectionScr
     });
 
     try {
-      // TODO: 실제 childId를 가져와야 함 (현재는 테스트용)
-      const childId = 'test_child';
-      final date = DateFormat('yyyy-MM-dd').format(DateTime.now());
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        throw Exception('로그인이 필요합니다.');
+      }
 
-      print('📖 [DiaryActivitySelectionScreen] 오늘 루틴 추천 로드 시작');
-      print('   childId: $childId, date: $date');
+      final today = DateTime.now();
+      final dateStr = DateFormat('yyyy-MM-dd').format(today);
+      print('📖 [DiaryActivitySelectionScreen] 오늘 일정 로드 시작');
+      print('   uid: ${user.uid}, date: $dateStr');
 
+      // routine_recommendations에서 일정 가져오기
       final routineData = await _routineRepo.getRoutineRecommendation(
-        childId: childId,
-        date: date,
+        childId: user.uid,
+        date: dateStr,
       );
 
       if (routineData == null || routineData['items'] == null) {
-        throw Exception('오늘 생성된 일정이 없습니다. 먼저 루틴을 생성해주세요.');
+        throw Exception('오늘 생성된 일정이 없습니다. 먼저 일정을 추가해주세요.');
       }
 
       final items = routineData['items'] as List<dynamic>;
-      print('✅ [DiaryActivitySelectionScreen] 루틴 추천 로드 성공: ${items.length}개');
+      print('✅ [DiaryActivitySelectionScreen] 일정 로드 성공: ${items.length}개');
 
-      // 루틴 추천 데이터를 활동 선택 화면 형식으로 변환
+      if (items.isEmpty) {
+        throw Exception('오늘 생성된 일정이 없습니다. 먼저 일정을 추가해주세요.');
+      }
+
+      // 일정 데이터를 활동 선택 화면 형식으로 변환
       _activities = items.map((item) {
         final time = (item['time'] ?? '').toString();
         final activity = (item['activity'] ?? '').toString();
         final tip = (item['tip'] ?? '').toString();
-
+        
         // 활동 타입에 따라 태그 결정
         List<String> hashtags = [];
-        if (activity.contains('식사') || activity.contains('밥') || activity.contains('이유식')) {
+        final title = activity.toLowerCase();
+        if (title.contains('식사') || title.contains('밥') || title.contains('이유식') || title.contains('모유') || title.contains('분유')) {
           hashtags = ['#기본 루틴'];
-        } else if (activity.contains('놀이') || activity.contains('산책') || activity.contains('탐색')) {
+        } else if (title.contains('놀이') || title.contains('산책') || title.contains('탐색') || title.contains('활동')) {
           hashtags = ['#발달 자극'];
-        } else if (activity.contains('낮잠') || activity.contains('취침') || activity.contains('잠')) {
+        } else if (title.contains('낮잠') || title.contains('취침') || title.contains('잠') || title.contains('수면')) {
           hashtags = ['#기본 루틴'];
-        } else if (activity.contains('책') || activity.contains('읽기')) {
+        } else if (title.contains('책') || title.contains('읽기') || title.contains('독서')) {
           hashtags = ['#발달 자극'];
+        } else if (title.contains('목욕') || title.contains('씻기')) {
+          hashtags = ['#기본 루틴'];
         } else {
           hashtags = ['#기본 루틴'];
         }
@@ -88,7 +100,7 @@ class _DiaryActivitySelectionScreenState extends State<DiaryActivitySelectionScr
         });
       }
     } catch (e) {
-      print('❌ [DiaryActivitySelectionScreen] 루틴 추천 로드 실패: $e');
+      print('❌ [DiaryActivitySelectionScreen] 일정 로드 실패: $e');
       if (mounted) {
         setState(() {
           _isLoading = false;

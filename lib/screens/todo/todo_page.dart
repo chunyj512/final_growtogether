@@ -897,7 +897,6 @@ class _TodoPageState extends State<TodoPage> {
   Future<void> _showOrGenerateExplanation(Map<String, dynamic> todo) async {
     final title = todo['title'] as String? ?? '';
     final details = todo['details'] as Map<String, dynamic>?;
-    final isRoutine = todo['isRoutine'] as bool? ?? false;
     
     // 설명이 있으면 바로 보기
     if (details != null && details.isNotEmpty) {
@@ -942,20 +941,13 @@ class _TodoPageState extends State<TodoPage> {
     try {
       final newDetails = await _todoAiRepo.explainTaskDetailed(task: title);
       
-      // 설명 업데이트
+      // 설명 업데이트 (모든 일정이 루틴이므로 routineItems에서 찾기)
       final todoProvider = context.read<TodoProvider>();
-      
-      if (isRoutine) {
-        // 루틴 아이템인 경우 routineItems에서 찾아서 업데이트
-        final routineIndex = todoProvider.routineItems.indexWhere(
-          (item) => item['title'] == title,
-        );
-        if (routineIndex >= 0) {
-          todoProvider.updateRoutineItemDetails(routineIndex, newDetails);
-        }
-      } else {
-        // 일반 투두인 경우
-        todoProvider.updateTodoDetailsByTitle(title, newDetails);
+      final routineIndex = todoProvider.routineItems.indexWhere(
+        (item) => item['title'] == title,
+      );
+      if (routineIndex >= 0) {
+        todoProvider.updateRoutineItemDetails(routineIndex, newDetails);
       }
       
       if (mounted) {
@@ -1003,7 +995,7 @@ class _TodoPageState extends State<TodoPage> {
   Widget _buildScheduleList() {
     return Consumer<TodoProvider>(
       builder: (context, todoProvider, _) {
-        if (_isLoadingRoutine && todoProvider.routineItems.isEmpty && todoProvider.todos.isEmpty) {
+        if (_isLoadingRoutine && todoProvider.routineItems.isEmpty) {
           return const Center(
             child: Padding(
               padding: EdgeInsets.all(24.0),
@@ -1012,7 +1004,7 @@ class _TodoPageState extends State<TodoPage> {
           );
         }
 
-        // Firestore에서 로드한 루틴 추천 데이터와 일반 투두 합치기
+        // Firestore에서 로드한 루틴 추천 데이터만 사용 (모든 일정이 팩 기반)
         final routineItems = todoProvider.routineItems.map((item) {
           return {
             ...item,
@@ -1020,22 +1012,7 @@ class _TodoPageState extends State<TodoPage> {
           };
         }).toList();
         
-        final todos = todoProvider.todos.map((todo) {
-          return {
-            'time': todo['time'] as String? ?? '시간 미정',
-            'title': todo['title'] as String? ?? '',
-            'content': todo['title'] as String? ?? '',
-            'hashtags': <String>[],
-            'icon': Icons.check_circle_outline,
-            'color': Colors.white,
-            'done': false,
-            'isPackageActivity': false,
-            'isRoutine': false,
-            'details': todo['details'] as Map<String, dynamic>?,
-          };
-        }).toList();
-        
-        final allItems = [...routineItems, ...todos];
+        final allItems = routineItems;
         
         // 루틴 데이터가 없으면 빈 화면 또는 기본 메시지 표시
         if (allItems.isEmpty) {
@@ -1206,13 +1183,20 @@ class _TodoPageState extends State<TodoPage> {
                       final itemIndex = packageNames.isNotEmpty ? index - 1 : index;
                       final item = filteredItems[itemIndex];
                       
-                      final itemIndexInAll = allItems.indexOf(item);
+                      // routineItems에서의 인덱스 찾기
+                      final itemIndexInRoutine = todoProvider.routineItems.indexWhere(
+                        (routineItem) => routineItem['time'] == item['time'] && routineItem['title'] == item['title'],
+                      );
                       
                       return Padding(
                         padding: const EdgeInsets.symmetric(vertical: 6),
                         child: GestureDetector(
-                          onTap: () => _completeRoutineItem(item, itemIndexInAll),
-                          child: _buildTodoCard(item, itemIndexInAll),
+                          onTap: () {
+                            if (itemIndexInRoutine >= 0) {
+                              _completeRoutineItem(item, itemIndexInRoutine);
+                            }
+                          },
+                          child: _buildTodoCard(item, itemIndexInRoutine >= 0 ? itemIndexInRoutine : 0),
                         ),
                       );
                     },
@@ -1453,14 +1437,22 @@ class _TodoPageState extends State<TodoPage> {
 
   /// 루틴 아이템 삭제
   Future<void> _deleteRoutineItem(Map<String, dynamic> item, int itemIndex) async {
+    if (_currentChildId == null) return;
+    
     try {
+      final dateStr = DateFormat('yyyy-MM-dd').format(_selectedDate);
       final todoProvider = Provider.of<TodoProvider>(context, listen: false);
       
-      // Provider에서 삭제 (루틴 아이템인 경우)
-      if (item['isRoutine'] == true && itemIndex >= 0 && itemIndex < todoProvider.routineItems.length) {
+      // Firestore에서 삭제
+      await _routineRepo.removeRoutineItem(
+        childId: _currentChildId!,
+        date: dateStr,
+        itemIndex: itemIndex,
+      );
+      
+      // Provider에서 삭제
+      if (itemIndex >= 0 && itemIndex < todoProvider.routineItems.length) {
         todoProvider.removeRoutineItem(itemIndex);
-      } else if (itemIndex >= 0 && itemIndex < todoProvider.todos.length) {
-        todoProvider.removeTodo(itemIndex);
       }
 
       if (mounted) {
