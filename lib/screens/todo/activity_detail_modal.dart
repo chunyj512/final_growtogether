@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:intl/intl.dart';
 import '../../theme/palette.dart';
 import '../../theme/fonts.dart';
 import '../../providers/todo_provider.dart';
+import '../../repos/routine_repo.dart';
 
 /// 패키지 일정의 상세 설명을 보여주고 수정할 수 있는 모달
 class ActivityDetailModal extends StatefulWidget {
@@ -25,6 +28,7 @@ class ActivityDetailModal extends StatefulWidget {
 class _ActivityDetailModalState extends State<ActivityDetailModal> {
   late TextEditingController _titleController;
   bool _isEditing = false;
+  final RoutineRepo _routineRepo = RoutineRepo();
 
   @override
   void initState() {
@@ -49,29 +53,72 @@ class _ActivityDetailModalState extends State<ActivityDetailModal> {
   }
 
   Future<void> _updateTodo() async {
-    final String? id = widget.todo['id']?.toString();
-    if (id == null || id.isEmpty) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('동기화 후 다시 시도해 주세요.')),
+          const SnackBar(content: Text('로그인이 필요합니다.')),
+        );
+      }
+      return;
+    }
+
+    final title = widget.todo['title'] as String? ?? '';
+    final time = widget.todo['time'] as String? ?? '';
+    
+    if (title.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('제목을 찾을 수 없습니다.')),
         );
       }
       return;
     }
 
     try {
+      // 오늘 날짜로 routine_recommendations 찾기
+      final today = DateTime.now();
+      final dateStr = DateFormat('yyyy-MM-dd').format(today);
+      final childId = user.uid;
+      
+      final routineData = await _routineRepo.getRoutineRecommendation(
+        childId: childId,
+        date: dateStr,
+      );
+      
+      if (routineData == null || routineData['items'] == null) {
+        throw Exception('일정을 찾을 수 없습니다.');
+      }
+      
+      final items = List<Map<String, dynamic>>.from(routineData['items'] as List);
+      final itemIndex = items.indexWhere((item) => 
+        (item['activity'] ?? '').toString() == title &&
+        (item['time'] ?? '').toString() == time
+      );
+      
+      if (itemIndex < 0) {
+        throw Exception('수정할 일정을 찾을 수 없습니다.');
+      }
+      
+      // 아이템 제목 업데이트
+      items[itemIndex]['activity'] = _titleController.text;
+      
+      // Firestore 업데이트
+      final recId = '${dateStr}_$childId';
       await FirebaseFirestore.instance
-          .collection('users')
-          .doc(widget.ownerUid)
-          .collection('todos')
-          .doc(id)
+          .collection('routine_recommendations')
+          .doc(recId)
           .update({
-        'title': _titleController.text,
+        'items': items,
         'updatedAt': FieldValue.serverTimestamp(),
       });
 
+      // TodoProvider 새로고침
       final provider = context.read<TodoProvider>();
-      await provider.refreshForUser(widget.ownerUid);
+      await provider.loadRoutineRecommendation(
+        childId: childId,
+        date: dateStr,
+      );
 
       if (mounted) {
         setState(() {
