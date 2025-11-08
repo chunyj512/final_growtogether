@@ -8,10 +8,8 @@ import '../home/home_page.dart';
 import '../calendar/calendar_screen.dart';
 import 'todo_page.dart';
 import '../settings/settings_screen.dart';
-import '../../repos/todo_ai_repo.dart';
 import '../../repos/routine_repo.dart';
 import '../../providers/todo_provider.dart';
-import 'task_detail_page.dart';
 import 'package:intl/intl.dart';
 
 class TodoAiPage extends StatefulWidget {
@@ -23,7 +21,6 @@ class TodoAiPage extends StatefulWidget {
 
 class _TodoAiPageState extends State<TodoAiPage> {
   final TextEditingController _controller = TextEditingController();
-  final TodoAiRepo _todoAiRepo = TodoAiRepo();
   final RoutineRepo _routineRepo = RoutineRepo();
   bool _isLoading = false;
   bool _isAdding = false; // 일정 추가 중 로딩 상태
@@ -351,12 +348,15 @@ class _TodoAiPageState extends State<TodoAiPage> {
         date: dateStr,
       );
       
-      // 성공 메시지 표시 후 돌아가기
+      // 일정 추가 후 TODO 화면으로 돌아가기
       if (mounted) {
         setState(() {
           _isAdding = false;
         });
         
+        _resetInput();
+        
+        // 성공 메시지 표시
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('계획이 추가되었어요!'),
@@ -364,9 +364,12 @@ class _TodoAiPageState extends State<TodoAiPage> {
             duration: Duration(seconds: 2),
           ),
         );
-
-        _resetInput();
-        Navigator.pop(context);
+        
+        // TODO 화면으로 돌아가기
+        await Future.delayed(const Duration(milliseconds: 100));
+        if (mounted && Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
+        }
       }
     } catch (e) {
       print('❌ [TodoAiPage] 일정 추가 실패: $e');
@@ -384,42 +387,6 @@ class _TodoAiPageState extends State<TodoAiPage> {
     }
   }
 
-  Future<void> _showAiExplanation(String task) async {
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
-
-    try {
-      print('📝 [TodoAiPage] AI 설명 생성 시작: $task');
-      final details = await _todoAiRepo.explainTaskDetailed(task: task);
-      print('✅ [TodoAiPage] AI 설명 받음: ${details.keys}');
-      
-      setState(() {
-        _isLoading = false;
-      });
-      
-      // 상세 설명 페이지로 이동
-      if (mounted) {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => TaskDetailPage(
-              taskTitle: task,
-              details: details,
-            ),
-          ),
-        );
-      }
-    } catch (e, stackTrace) {
-      print('❌ [TodoAiPage] 에러 발생: $e');
-      print('📚 스택 트레이스: $stackTrace');
-      setState(() {
-        _errorMessage = e.toString().replaceAll('Exception: ', '');
-        _isLoading = false;
-      });
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -620,54 +587,36 @@ class _TodoAiPageState extends State<TodoAiPage> {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: ElevatedButton(
-                              onPressed: _isAdding ? null : () => _addTaskDirectly(_enteredTask!),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Palette.greyBackground,
-                                foregroundColor: Palette.greyText,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                minimumSize: const Size.fromHeight(48),
-                              ),
-                              child: _isAdding
-                                  ? Row(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      children: [
-                                        SizedBox(
-                                          width: 16,
-                                          height: 16,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            valueColor: AlwaysStoppedAnimation<Color>(Palette.greyText),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        const Text('추가 중...'),
-                                      ],
-                                    )
-                                  : const Text('일반 일정 추가'),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton(
+                          onPressed: _isAdding ? null : () => _addTaskDirectly(_enteredTask!),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Palette.mainRed,
+                            foregroundColor: Palette.background,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(20),
                             ),
+                            minimumSize: const Size.fromHeight(48),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: ElevatedButton(
-                              onPressed: _isLoading || _isAdding ? null : () => _showAiExplanation(_enteredTask!),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Palette.mainRed,
-                                foregroundColor: Palette.background,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                minimumSize: const Size.fromHeight(48),
-                              ),
-                              child: const Text('AI 설명 보기'),
-                            ),
-                          ),
-                        ],
+                          child: _isAdding
+                              ? Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        valueColor: AlwaysStoppedAnimation<Color>(Palette.background),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    const Text('추가 중...'),
+                                  ],
+                                )
+                              : const Text('일정 추가하기'),
+                        ),
                       ),
                     ],
                   ),
