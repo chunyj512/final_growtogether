@@ -156,7 +156,7 @@ class _ConnectPartnerScreenState extends State<ConnectPartnerScreen> {
             );
           }
         } else {
-          _showError(error);
+        _showError(error);
         }
       } else {
         // 연결 성공 - PartnerProvider 업데이트 (여러 번 시도)

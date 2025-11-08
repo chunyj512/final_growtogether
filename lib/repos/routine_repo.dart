@@ -121,6 +121,7 @@ class RoutineRepo {
         'tip': tip,
         'hashtags': <String>[],
         'createdBy': item['createdBy'] as String?, // 작성자 UID (배우자 필터링용)
+        'completedBy': item['completedBy'] as String?, // 완료한 사람 UID (배우자 필터링용)
         'icon': icon,
         'color': color,
         'done': item['completed'] as bool? ?? false,
@@ -260,35 +261,35 @@ class RoutineRepo {
       // 트랜잭션으로 동시성 문제 방지
       await _db.runTransaction((transaction) async {
         final doc = await transaction.get(docRef);
-        
-        if (!doc.exists) {
-          throw Exception('루틴 추천 데이터를 찾을 수 없습니다.');
-        }
-        
-        final data = doc.data()!;
-        final items = List<Map<String, dynamic>>.from(data['items'] as List);
-        
-        if (itemIndex < 0 || itemIndex >= items.length) {
-          throw Exception('유효하지 않은 아이템 인덱스입니다.');
-        }
-        
-        // 완료 상태 업데이트
-        items[itemIndex]['completed'] = completed;
-        if (completed) {
-          items[itemIndex]['completedAt'] = Timestamp.now();
+      
+      if (!doc.exists) {
+        throw Exception('루틴 추천 데이터를 찾을 수 없습니다.');
+      }
+      
+      final data = doc.data()!;
+      final items = List<Map<String, dynamic>>.from(data['items'] as List);
+      
+      if (itemIndex < 0 || itemIndex >= items.length) {
+        throw Exception('유효하지 않은 아이템 인덱스입니다.');
+      }
+      
+      // 완료 상태 업데이트
+      items[itemIndex]['completed'] = completed;
+      if (completed) {
+        items[itemIndex]['completedAt'] = Timestamp.now();
           // 완료한 사람의 UID 저장 (배우자 필터링용)
           final user = FirebaseAuth.instance.currentUser;
           if (user != null) {
             items[itemIndex]['completedBy'] = user.uid;
           }
-        } else {
-          items[itemIndex].remove('completedAt');
+      } else {
+        items[itemIndex].remove('completedAt');
           items[itemIndex].remove('completedBy');
-        }
-        
+      }
+      
         transaction.update(docRef, {
-          'items': items,
-          'updatedAt': FieldValue.serverTimestamp(),
+        'items': items,
+        'updatedAt': FieldValue.serverTimestamp(),
         });
       });
       
@@ -327,67 +328,67 @@ class RoutineRepo {
         // 현재 사용자 UID 가져오기 (작성자 추적용)
         final user = FirebaseAuth.instance.currentUser;
         final createdBy = user?.uid;
-        
-        // 문서가 없으면 생성
-        Map<String, dynamic> newItem = {
-          'time': time,
-          'activity': activity,
-          'tip': tip ?? '',
-          'tags': tags ?? [],
-          'completed': false,
-          'isManual': true, // 수동 추가 표시
+      
+      // 문서가 없으면 생성
+      Map<String, dynamic> newItem = {
+        'time': time,
+        'activity': activity,
+        'tip': tip ?? '',
+        'tags': tags ?? [],
+        'completed': false,
+        'isManual': true, // 수동 추가 표시
           'createdBy': createdBy, // 작성자 UID 저장
-        };
-        
-        if (!doc.exists) {
-          // 문서가 없으면 새로 생성
+      };
+      
+      if (!doc.exists) {
+        // 문서가 없으면 새로 생성
           // 패키지 정보는 children 문서에서 가져오기 (트랜잭션 외부에서 조회)
-          final childDoc = await getChildDocument(childId);
-          final packages = (childDoc?['selectedPackages'] as List<dynamic>?)
-              ?.map((e) => e.toString())
-              .where((e) => e.isNotEmpty)
-              .toList() ?? [];
-          
+        final childDoc = await getChildDocument(childId);
+        final packages = (childDoc?['selectedPackages'] as List<dynamic>?)
+            ?.map((e) => e.toString())
+            .where((e) => e.isNotEmpty)
+            .toList() ?? [];
+        
           transaction.set(docRef, {
-            'childId': childId,
-            'date': date,
-            'items': [newItem],
-            'appliedPackages': packages,
-            'selectedPackages': packages,
-            'createdAt': FieldValue.serverTimestamp(),
-            'updatedAt': FieldValue.serverTimestamp(),
-          });
-          print('✅ [RoutineRepo] 새 루틴 문서 생성 및 수동 아이템 추가: $recId');
-        } else {
-          // 기존 문서에 아이템 추가
-          final data = doc.data()!;
-          final items = List<Map<String, dynamic>>.from(data['items'] as List);
-          
-          // 시간순으로 정렬하기 위해 시간을 분으로 변환하는 함수
-          int timeToMinutes(String timeStr) {
-            final match = RegExp(r'(\d{1,2})[:시](\d{1,2})?').firstMatch(timeStr);
-            if (match == null) return 0;
-            final hour = int.tryParse(match.group(1) ?? '') ?? 0;
-            final minute = int.tryParse(match.group(2) ?? '') ?? 0;
-            return hour * 60 + minute;
-          }
-          
-          // 새 아이템 추가
-          items.add(newItem);
-          
-          // 시간순으로 정렬
-          items.sort((a, b) {
-            final aTime = timeToMinutes((a['time'] ?? '').toString());
-            final bTime = timeToMinutes((b['time'] ?? '').toString());
-            return aTime.compareTo(bTime);
-          });
-          
-          transaction.update(docRef, {
-            'items': items,
-            'updatedAt': FieldValue.serverTimestamp(),
-          });
-          print('✅ [RoutineRepo] 수동 아이템 추가: $recId, activity=$activity');
+          'childId': childId,
+          'date': date,
+          'items': [newItem],
+          'appliedPackages': packages,
+          'selectedPackages': packages,
+          'createdAt': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+        print('✅ [RoutineRepo] 새 루틴 문서 생성 및 수동 아이템 추가: $recId');
+      } else {
+        // 기존 문서에 아이템 추가
+        final data = doc.data()!;
+        final items = List<Map<String, dynamic>>.from(data['items'] as List);
+        
+        // 시간순으로 정렬하기 위해 시간을 분으로 변환하는 함수
+        int timeToMinutes(String timeStr) {
+          final match = RegExp(r'(\d{1,2})[:시](\d{1,2})?').firstMatch(timeStr);
+          if (match == null) return 0;
+          final hour = int.tryParse(match.group(1) ?? '') ?? 0;
+          final minute = int.tryParse(match.group(2) ?? '') ?? 0;
+          return hour * 60 + minute;
         }
+        
+        // 새 아이템 추가
+        items.add(newItem);
+        
+        // 시간순으로 정렬
+        items.sort((a, b) {
+          final aTime = timeToMinutes((a['time'] ?? '').toString());
+          final bTime = timeToMinutes((b['time'] ?? '').toString());
+          return aTime.compareTo(bTime);
+        });
+        
+          transaction.update(docRef, {
+          'items': items,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+        print('✅ [RoutineRepo] 수동 아이템 추가: $recId, activity=$activity');
+      }
       });
     } catch (e) {
       print('❌ [RoutineRepo] 수동 아이템 추가 실패: $e');
@@ -413,24 +414,24 @@ class RoutineRepo {
       // 트랜잭션으로 동시성 문제 방지
       await _db.runTransaction((transaction) async {
         final doc = await transaction.get(docRef);
-        
-        if (!doc.exists) {
-          throw Exception('루틴 추천 데이터를 찾을 수 없습니다.');
-        }
-        
-        final data = doc.data()!;
-        final items = List<Map<String, dynamic>>.from(data['items'] as List);
-        
-        if (itemIndex < 0 || itemIndex >= items.length) {
-          throw Exception('유효하지 않은 아이템 인덱스입니다.');
-        }
-        
-        // 아이템 삭제
-        items.removeAt(itemIndex);
-        
+      
+      if (!doc.exists) {
+        throw Exception('루틴 추천 데이터를 찾을 수 없습니다.');
+      }
+      
+      final data = doc.data()!;
+      final items = List<Map<String, dynamic>>.from(data['items'] as List);
+      
+      if (itemIndex < 0 || itemIndex >= items.length) {
+        throw Exception('유효하지 않은 아이템 인덱스입니다.');
+      }
+      
+      // 아이템 삭제
+      items.removeAt(itemIndex);
+      
         transaction.update(docRef, {
-          'items': items,
-          'updatedAt': FieldValue.serverTimestamp(),
+        'items': items,
+        'updatedAt': FieldValue.serverTimestamp(),
         });
       });
       
@@ -463,45 +464,45 @@ class RoutineRepo {
       // 트랜잭션으로 동시성 문제 방지
       await _db.runTransaction((transaction) async {
         final doc = await transaction.get(docRef);
-        
-        if (!doc.exists) {
-          throw Exception('루틴 추천 데이터를 찾을 수 없습니다.');
-        }
-        
-        final data = doc.data()!;
-        final items = List<Map<String, dynamic>>.from(data['items'] as List);
-        
-        if (itemIndex < 0 || itemIndex >= items.length) {
-          throw Exception('유효하지 않은 아이템 인덱스입니다.');
-        }
-        
-        // 아이템 수정
-        items[itemIndex]['title'] = newTitle;
-        items[itemIndex]['time'] = newTime;
-        items[itemIndex]['content'] = newTitle; // content도 함께 업데이트
+      
+      if (!doc.exists) {
+        throw Exception('루틴 추천 데이터를 찾을 수 없습니다.');
+      }
+      
+      final data = doc.data()!;
+      final items = List<Map<String, dynamic>>.from(data['items'] as List);
+      
+      if (itemIndex < 0 || itemIndex >= items.length) {
+        throw Exception('유효하지 않은 아이템 인덱스입니다.');
+      }
+      
+      // 아이템 수정
+      items[itemIndex]['title'] = newTitle;
+      items[itemIndex]['time'] = newTime;
+      items[itemIndex]['content'] = newTitle; // content도 함께 업데이트
         // activity도 업데이트 (routine_recommendations 형식에 맞춤)
         if (items[itemIndex].containsKey('activity')) {
           items[itemIndex]['activity'] = newTitle;
         }
-        
-        // 시간순으로 정렬
-        int timeToMinutes(String timeStr) {
-          final match = RegExp(r'(\d{1,2})[:시](\d{1,2})?').firstMatch(timeStr);
-          if (match == null) return 0;
-          final hour = int.tryParse(match.group(1) ?? '') ?? 0;
-          final minute = int.tryParse(match.group(2) ?? '') ?? 0;
-          return hour * 60 + minute;
-        }
-        
-        items.sort((a, b) {
-          final aTime = timeToMinutes((a['time'] ?? '').toString());
-          final bTime = timeToMinutes((b['time'] ?? '').toString());
-          return aTime.compareTo(bTime);
-        });
-        
+      
+      // 시간순으로 정렬
+      int timeToMinutes(String timeStr) {
+        final match = RegExp(r'(\d{1,2})[:시](\d{1,2})?').firstMatch(timeStr);
+        if (match == null) return 0;
+        final hour = int.tryParse(match.group(1) ?? '') ?? 0;
+        final minute = int.tryParse(match.group(2) ?? '') ?? 0;
+        return hour * 60 + minute;
+      }
+      
+      items.sort((a, b) {
+        final aTime = timeToMinutes((a['time'] ?? '').toString());
+        final bTime = timeToMinutes((b['time'] ?? '').toString());
+        return aTime.compareTo(bTime);
+      });
+      
         transaction.update(docRef, {
-          'items': items,
-          'updatedAt': FieldValue.serverTimestamp(),
+        'items': items,
+        'updatedAt': FieldValue.serverTimestamp(),
         });
       });
       

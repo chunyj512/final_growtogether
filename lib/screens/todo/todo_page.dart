@@ -114,7 +114,7 @@ class _TodoPageState extends State<TodoPage> {
     );
   }
 
-  /// 부모 필터에 따라 아이템 필터링 (단순화된 로직)
+  /// 부모 필터에 따라 아이템 필터링 (완료한 사람 기준)
   List<Map<String, dynamic>> _filterItemsByParent(List<Map<String, dynamic>> items) {
     // 'all'이면 전체 반환
     if (_selectedParent == 'all') {
@@ -129,10 +129,11 @@ class _TodoPageState extends State<TodoPage> {
     
     // 연동되지 않았거나 사용자 정보가 없으면 전체 반환
     if (!isConnected || myUid == null) {
+      print('🔍 [TodoPage] 필터링 스킵: 연동 안됨 또는 사용자 정보 없음');
       return items;
     }
     
-    // 필터에 따라 작성자 UID 결정
+    // 필터에 따라 완료한 사람의 UID 결정
     String? targetUid;
     if (_selectedParent == 'mom') {
       targetUid = myUid;
@@ -142,14 +143,32 @@ class _TodoPageState extends State<TodoPage> {
     
     // targetUid가 없으면 전체 반환
     if (targetUid == null) {
+      print('🔍 [TodoPage] 필터링 스킵: targetUid 없음');
       return items;
     }
     
-    // createdBy로 필터링 (null이면 AI 생성 루틴이므로 제외)
-    return items.where((item) {
-      final createdBy = item['createdBy'] as String?;
-      return createdBy != null && createdBy == targetUid;
+    print('🔍 [TodoPage] 필터링 시작: _selectedParent=$_selectedParent, targetUid=$targetUid, 전체 아이템=${items.length}개');
+    
+    // completedBy로 필터링 (완료한 사람 기준)
+    final filtered = items.where((item) {
+      final completedBy = item['completedBy'] as String?;
+      final done = item['done'] as bool? ?? false;
+      
+      // 완료된 아이템만 필터링 대상
+      if (!done) {
+        return false; // 미완료 아이템은 제외
+      }
+      
+      // 완료한 사람이 targetUid와 일치하는지 확인
+      final matches = completedBy != null && completedBy == targetUid;
+      if (!matches && completedBy != null) {
+        print('   - 제외: completedBy=$completedBy, targetUid=$targetUid');
+      }
+      return matches;
     }).toList();
+    
+    print('🔍 [TodoPage] 필터링 완료: ${filtered.length}개 아이템');
+    return filtered;
   }
 
   /// 선택된 날짜의 루틴 로드
@@ -689,8 +708,10 @@ class _TodoPageState extends State<TodoPage> {
                     isSelected: _selectedParent == 'mom',
                     isEnabled: isConnected,
                     onTap: () {
+                      print('🔍 [TodoPage] 필터 변경: mom 클릭, 현재=$_selectedParent');
                       setState(() {
                         _selectedParent = _selectedParent == 'mom' ? 'all' : 'mom';
+                        print('🔍 [TodoPage] 필터 변경 후: $_selectedParent');
                       });
                     },
                   ),
@@ -702,8 +723,10 @@ class _TodoPageState extends State<TodoPage> {
                     isEnabled: isConnected,
                     isLight: true,
                     onTap: () {
+                      print('🔍 [TodoPage] 필터 변경: dad 클릭, 현재=$_selectedParent');
                       setState(() {
                         _selectedParent = _selectedParent == 'dad' ? 'all' : 'dad';
+                        print('🔍 [TodoPage] 필터 변경 후: $_selectedParent');
                       });
                     },
                   ),
@@ -1017,24 +1040,24 @@ class _TodoPageState extends State<TodoPage> {
   Widget _buildScheduleList() {
     return Consumer<TodoProvider>(
       builder: (context, todoProvider, _) {
-        if (_isLoadingRoutine && todoProvider.routineItems.isEmpty) {
-          return const Center(
-            child: Padding(
-              padding: EdgeInsets.all(24.0),
-              child: CircularProgressIndicator(),
-            ),
-          );
-        }
+            if (_isLoadingRoutine && todoProvider.routineItems.isEmpty) {
+              return const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24.0),
+                  child: CircularProgressIndicator(),
+                ),
+              );
+            }
 
-        // Firestore에서 로드한 루틴 추천 데이터만 사용 (모든 일정이 팩 기반)
-        final routineItems = todoProvider.routineItems.map((item) {
-          return {
-            ...item,
-            'isRoutine': true,
-          };
-        }).toList();
-        
-        final allItems = routineItems;
+            // Firestore에서 로드한 루틴 추천 데이터만 사용 (모든 일정이 팩 기반)
+            final routineItems = todoProvider.routineItems.map((item) {
+              return {
+                ...item,
+                'isRoutine': true,
+              };
+            }).toList();
+            
+            final allItems = routineItems;
         
         // 루틴 데이터가 없으면 빈 화면 또는 기본 메시지 표시
         if (allItems.isEmpty) {

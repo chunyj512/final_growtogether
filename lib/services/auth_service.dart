@@ -179,7 +179,7 @@ class AuthService {
 
       final myRef = _db.collection('users').doc(myUid);
       final partnerRef = _db.collection('users').doc(partnerUid);
-      
+
       // 이미 연동되어 있는지 확인 (race condition 방지)
       final myDoc = await myRef.get();
       final partnerDoc = await partnerRef.get();

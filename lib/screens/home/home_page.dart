@@ -49,9 +49,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final partnerProvider = Provider.of<PartnerProvider>(context, listen: false);
       await partnerProvider.loadPartnerInfo();
-      _loadTodayRoutine();
-      _loadTodayDiary();
-      _loadChildInfo();
+    _loadTodayRoutine();
+    _loadTodayDiary();
+    _loadChildInfo();
     });
   }
 
@@ -191,13 +191,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           _diaryPageIndex = _todayDiary != null ? 0 : (_partnerDiary != null ? 1 : 0);
         });
       } else {
-        final diary = await _diaryRepo.getDiary(date);
-        setState(() {
-          _todayDiary = diary;
+      final diary = await _diaryRepo.getDiary(date);
+      setState(() {
+        _todayDiary = diary;
           _partnerDiary = null;
-          _isLoadingDiary = false;
+        _isLoadingDiary = false;
           _diaryPageIndex = 0;
-        });
+      });
       }
     } catch (e) {
       print('❌ [HomePage] 일기 로드 실패: $e');
@@ -725,15 +725,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'AI 일기',
-                style: TextStyle(
-                  fontFamily: AppFonts.primaryFont,
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: Palette.black,
-                ),
+        children: [
+          Text(
+            'AI 일기',
+            style: TextStyle(
+              fontFamily: AppFonts.primaryFont,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: Palette.black,
+            ),
               ),
               if (hasMultipleDiaries) ...[
                 Row(
@@ -874,11 +874,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     : _partnerDiary;
                 
                 if (currentDiary != null) {
-                  // 일기가 있으면 상세 보기
-                  AppTransitions.fade(
-                    context,
+                // 일기가 있으면 상세 보기
+                AppTransitions.fade(
+                  context,
                     DiaryDetailScreen(diaryData: currentDiary),
-                  );
+                );
                 }
               }
             },

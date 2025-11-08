@@ -82,14 +82,14 @@ class _CalendarScreenState extends State<CalendarScreen> {
         }
       } else {
         // 배우자가 없으면 자신의 일기만 조회
-        final diary = await _diaryRepo.getDiary(date);
-        if (diary != null && mounted) {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => DiaryDetailScreen(diaryData: diary),
-            ),
-          );
+      final diary = await _diaryRepo.getDiary(date);
+      if (diary != null && mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => DiaryDetailScreen(diaryData: diary),
+          ),
+        );
         }
       }
     } catch (e) {

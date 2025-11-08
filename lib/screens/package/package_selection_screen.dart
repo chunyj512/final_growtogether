@@ -143,12 +143,20 @@ class _PackageSelectionScreenState extends State<PackageSelectionScreen> {
       final docSnapshot = await docRef.get();
 
       if (docSnapshot.exists) {
-        // 문서가 존재하면 업데이트
+        // 문서가 존재하면 기존 패키지와 병합 (중복 제거)
+        final existingData = docSnapshot.data()!;
+        final existingPackages = (existingData['selectedPackages'] as List<dynamic>?) ?? [];
+        
+        // 기존 패키지와 새 패키지 병합
+        final mergedPackages = <String>{};
+        mergedPackages.addAll(existingPackages.map((e) => e.toString()));
+        mergedPackages.addAll(packageIds);
+        
         await docRef.update({
-          'selectedPackages': packageIds,
+          'selectedPackages': mergedPackages.toList(),
           'updatedAt': FieldValue.serverTimestamp(),
         });
-        print('기존 문서 업데이트 완료');
+        print('기존 문서 업데이트 완료 (병합): ${mergedPackages.length}개 패키지');
       } else {
         // 문서가 없으면 생성
         await docRef.set({
