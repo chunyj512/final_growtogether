@@ -15,6 +15,7 @@ import 'providers/user_provider.dart';
 import 'providers/partner_provider.dart';
 import 'providers/todo_provider.dart';
 import 'providers/calendar_provider.dart';
+import 'providers/points_provider.dart';
 
 // Screens
 import 'screens/home/home_page.dart';
@@ -111,6 +112,7 @@ class AppRoot extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => PartnerProvider()),
         ChangeNotifierProvider(create: (_) => TodoProvider()),
         ChangeNotifierProvider(create: (_) => CalendarProvider()),
+        ChangeNotifierProvider(create: (_) => PointsProvider()),
         // ⚠️ EmotionProvider 제거됨 (감정 기능 제외)
       ],
       child: const MyApp(),

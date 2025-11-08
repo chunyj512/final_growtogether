@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:provider/provider.dart';
 import '../../theme/palette.dart';
 import '../../theme/fonts.dart';
 import '../../repos/diary_repo.dart';
+import '../../providers/points_provider.dart';
 
 class DiaryPreviewScreen extends StatefulWidget {
   final List<Map<String, dynamic>> selectedActivities;
@@ -17,7 +20,7 @@ class DiaryPreviewScreen extends StatefulWidget {
     required this.additionalNote,
     required this.selectedTags,
     required this.generatedDiary,
-    this.pointsToUse = 50,
+    this.pointsToUse = 30,
   });
 
   @override
@@ -30,14 +33,36 @@ class _DiaryPreviewScreenState extends State<DiaryPreviewScreen> {
   bool _isRegenerating = false;
   bool _isSaving = false;
   String _currentDiary = '';
-  int _currentPointsToUse = 50;
+  int _currentPointsToUse = 30;
   final DiaryRepo _diaryRepo = DiaryRepo();
 
   @override
   void initState() {
     super.initState();
-    _currentDiary = widget.generatedDiary;
+    _currentDiary = _removeDateFromDiary(widget.generatedDiary);
     _currentPointsToUse = widget.pointsToUse;
+  }
+
+  /// 일기 내용에서 날짜 제거
+  String _removeDateFromDiary(String diary) {
+    if (diary.isEmpty) return diary;
+    
+    String cleaned = diary.trim();
+    
+    // 날짜 패턴 제거 (예: "2023년 10월 1일", "2023.10.1", "10월 1일" 등)
+    cleaned = cleaned.replaceAll(RegExp(r'^\d{4}년\s*\d{1,2}월\s*\d{1,2}일[,\s]*', multiLine: true), '');
+    cleaned = cleaned.replaceAll(RegExp(r'^\d{4}\.\d{1,2}\.\d{1,2}[,\s]*', multiLine: true), '');
+    cleaned = cleaned.replaceAll(RegExp(r'^\d{1,2}월\s*\d{1,2}일[,\s]*', multiLine: true), '');
+    cleaned = cleaned.replaceAll(RegExp(r'^오늘은\s*\d{4}년[,\s]*', caseSensitive: false, multiLine: true), '');
+    cleaned = cleaned.replaceAll(RegExp(r'^오늘은[,\s]*', caseSensitive: false, multiLine: true), '');
+    
+    // 요일 제거 (예: "월요일", "화요일", "수요일", "목요일", "금요일", "토요일", "일요일")
+    cleaned = cleaned.replaceAll(RegExp(r'^(월|화|수|목|금|토|일)요일[,\s]*', multiLine: true), '');
+    
+    // 제목 패턴 제거 (예: "오늘의 일기", "일기" 등으로 시작하는 경우)
+    cleaned = cleaned.replaceAll(RegExp(r'^(오늘의\s*일기|일기)[:：\s]*', caseSensitive: false, multiLine: true), '');
+    
+    return cleaned.trim();
   }
 
   Future<void> _saveDiary() async {
@@ -48,16 +73,28 @@ class _DiaryPreviewScreenState extends State<DiaryPreviewScreen> {
     });
 
     try {
-      // TODO: 실제 childId를 가져와야 함 (현재는 테스트용)
-      const childId = 'test_child';
+      // 실제 사용자 UID를 childId로 사용
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        throw Exception('로그인이 필요합니다.');
+      }
+      final childId = user.uid;
       final date = DateFormat('yyyy-MM-dd').format(DateTime.now());
 
       print('💾 [DiaryPreviewScreen] 일기 저장 시작');
 
+      // 포인트 차감
+      final pointsProvider = Provider.of<PointsProvider>(context, listen: false);
+      final pointsResult = await pointsProvider.subtractPoints(_currentPointsToUse);
+      
+      if (!pointsResult['success']) {
+        throw Exception(pointsResult['message'] ?? '포인트 차감에 실패했습니다.');
+      }
+
       await _diaryRepo.saveDiary(
         childId: childId,
         date: date,
-        content: _currentDiary,
+        content: _removeDateFromDiary(_currentDiary),
         selectedActivities: widget.selectedActivities,
         additionalNote: widget.additionalNote,
         selectedTags: widget.selectedTags,
@@ -118,8 +155,12 @@ class _DiaryPreviewScreenState extends State<DiaryPreviewScreen> {
           .cast<String>()
           .toList();
 
-      // TODO: 실제 childId를 가져와야 함 (현재는 테스트용)
-      const childId = 'test_child';
+      // 실제 사용자 UID를 childId로 사용
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        throw Exception('로그인이 필요합니다.');
+      }
+      final childId = user.uid;
       final date = DateFormat('yyyy-MM-dd').format(DateTime.now());
 
       print('🔄 [DiaryPreviewScreen] 일기 다시 생성 시작');
@@ -130,6 +171,7 @@ class _DiaryPreviewScreenState extends State<DiaryPreviewScreen> {
         date: date,
         selectedTimes: selectedTimes.isNotEmpty ? selectedTimes : null,
         userNote: widget.additionalNote.isNotEmpty ? widget.additionalNote : null,
+        activities: widget.selectedActivities.isNotEmpty ? widget.selectedActivities : null,
       );
 
       print('✅ [DiaryPreviewScreen] 일기 다시 생성 성공');
@@ -138,8 +180,8 @@ class _DiaryPreviewScreenState extends State<DiaryPreviewScreen> {
         setState(() {
           _isRegenerating = false;
           _regenerateCount++;
-          _currentDiary = result['preview'] as String? ?? '';
-          _currentPointsToUse = result['pointsToUse'] as int? ?? 50;
+          _currentDiary = _removeDateFromDiary(result['preview'] as String? ?? '');
+          _currentPointsToUse = result['pointsToUse'] as int? ?? 30;
         });
 
         ScaffoldMessenger.of(context).showSnackBar(
@@ -192,15 +234,6 @@ class _DiaryPreviewScreenState extends State<DiaryPreviewScreen> {
                 color: Palette.mainRed,
               ),
             ),
-            const SizedBox(height: 4),
-            Text(
-              DateFormat('yyyy년 M월 d일 EEEE', 'ko_KR').format(DateTime.now()),
-              style: TextStyle(
-                fontFamily: AppFonts.primaryFont,
-                fontSize: 14,
-                color: Palette.greyText,
-              ),
-            ),
             const SizedBox(height: 8),
             Text(
               'STEP 04: 추가로 남기고 싶은 기록이 있나요?',
@@ -251,7 +284,7 @@ class _DiaryPreviewScreenState extends State<DiaryPreviewScreen> {
                   : Text(
                       _currentDiary.isEmpty
                           ? '일기 내용이 없습니다.'
-                          : _currentDiary,
+                          : _removeDateFromDiary(_currentDiary),
                       style: TextStyle(
                         fontFamily: AppFonts.primaryFont,
                         fontSize: 14,
@@ -259,30 +292,6 @@ class _DiaryPreviewScreenState extends State<DiaryPreviewScreen> {
                         height: 1.6,
                       ),
                     ),
-            ),
-            const SizedBox(height: 24),
-            // 포인트 정보
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Palette.mainRed.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.stars, color: Palette.mainRed, size: 20),
-                  const SizedBox(width: 8),
-                  Text(
-                    '사용 포인트: $_currentPointsToUse',
-                    style: TextStyle(
-                      fontFamily: AppFonts.primaryFont,
-                      fontSize: 14,
-                      color: Palette.mainRed,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
             ),
             const SizedBox(height: 32),
           ],

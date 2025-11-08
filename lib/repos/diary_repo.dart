@@ -78,7 +78,7 @@ class DiaryRepo {
       
       return {
         'preview': body['preview']?.toString() ?? '',
-        'pointsToUse': body['pointsToUse'] ?? 50,
+        'pointsToUse': body['pointsToUse'] ?? 30,
       };
     } catch (e) {
       print('❌ [generateDiary] 에러: $e');
@@ -103,7 +103,7 @@ class DiaryRepo {
     List<Map<String, dynamic>>? selectedActivities,
     String? additionalNote,
     List<String>? selectedTags,
-    int pointsUsed = 50,
+    int pointsUsed = 30,
   }) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {

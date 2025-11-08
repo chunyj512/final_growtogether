@@ -40,5 +40,10 @@ flutter:
           weight: 400
 
   assets:
-    - assets/images/
+    - assets/images/plant.png
+    - assets/images/logo.png
+    - assets/images/counselor_1.png
+    - assets/images/counselor_2.png
+    - assets/images/counselor_3.png
+    - assets/images/seedling_placeholder.png
     - .env

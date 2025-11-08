@@ -29,6 +29,7 @@ class AuthService {
     required DateTime childBirthDate,
     String? childGender,
   }) async {
+    UserCredential? cred;
     try {
       print('Firebase Auth 회원가입 시작: $email');
       
@@ -41,7 +42,7 @@ class AuthService {
         return 'Firebase Auth가 초기화되지 않았습니다.';
       }
       
-      final cred = await _auth.createUserWithEmailAndPassword(
+      cred = await _auth.createUserWithEmailAndPassword(
         email: email,
         password: password,
       );
@@ -63,28 +64,30 @@ class AuthService {
       }
       print('아이 나이: ${ageMonth}개월');
 
+      // Firestore 작업을 batch로 묶어서 원자적으로 처리
+      final batch = _db.batch();
+
       // users/{uid}
-      print('Firestore users 문서 생성 시작');
-      await _db.collection('users').doc(uid).set({
+      final userRef = _db.collection('users').doc(uid);
+      batch.set(userRef, {
         'name': name,
         'email': email,
         if (dday != null) 'dday': Timestamp.fromDate(dday),
         'spouseUid': null,
         'fatigue': 0,
         'inviteCode': code,
+        'points': 100, // 회원가입 시 기본 포인트 100P 지급
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
       });
-      print('Firestore users 문서 생성 완료');
 
       // codes/{code} -> { uid }
-      print('Firestore codes 문서 생성 시작');
-      await _db.collection('codes').doc(code).set({'uid': uid});
-      print('Firestore codes 문서 생성 완료');
+      final codeRef = _db.collection('codes').doc(code);
+      batch.set(codeRef, {'uid': uid});
 
       // children/{uid} - 아이 정보 저장
-      print('Firestore children 문서 생성 시작');
-      await _db.collection('children').doc(uid).set({
+      final childRef = _db.collection('children').doc(uid);
+      batch.set(childRef, {
         'name': childName,
         'ageMonth': ageMonth,
         'birthDate': Timestamp.fromDate(childBirthDate),
@@ -94,7 +97,10 @@ class AuthService {
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
       });
-      print('Firestore children 문서 생성 완료');
+
+      // 모든 Firestore 작업을 한 번에 커밋
+      await batch.commit();
+      print('Firestore 모든 문서 생성 완료');
 
       print('회원가입 전체 프로세스 완료');
       return null;
@@ -109,10 +115,32 @@ class AuthService {
       return '회원가입 실패: ${e.message}';
     } on FirebaseException catch (e) {
       print('FirebaseException: ${e.code} - ${e.message}');
+      
+      // Firestore 오류 발생 시 생성된 Auth 계정 삭제 시도
+      if (cred != null && cred.user != null) {
+        try {
+          await cred.user!.delete();
+          print('Firestore 오류로 인해 생성된 Auth 계정 삭제 완료');
+        } catch (deleteError) {
+          print('Auth 계정 삭제 실패 (무시): $deleteError');
+        }
+      }
+      
       return 'Firestore 오류: ${e.message}';
     } catch (e, stackTrace) {
       print('예외 발생: $e');
       print('스택 트레이스: $stackTrace');
+      
+      // 예외 발생 시 생성된 Auth 계정 삭제 시도
+      if (cred != null && cred.user != null) {
+        try {
+          await cred.user!.delete();
+          print('예외 발생으로 인해 생성된 Auth 계정 삭제 완료');
+        } catch (deleteError) {
+          print('Auth 계정 삭제 실패 (무시): $deleteError');
+        }
+      }
+      
       return '알 수 없는 오류가 발생했습니다: $e';
     }
 

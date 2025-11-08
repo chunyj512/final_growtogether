@@ -20,7 +20,7 @@ class AuthGate extends StatelessWidget {
         }
         if (snapshot.hasData) {
           // 로그인된 경우 아이 정보 확인
-          return _ChildInfoChecker(child: snapshot.data!);
+          return _ChildInfoChecker(user: snapshot.data!);
         }
         return const StartScreen();
       },
@@ -30,9 +30,9 @@ class AuthGate extends StatelessWidget {
 
 /// 아이 정보가 있는지 확인하고 없으면 입력 화면으로 이동
 class _ChildInfoChecker extends StatefulWidget {
-  final User child;
+  final User user;
   
-  const _ChildInfoChecker({required this.child});
+  const _ChildInfoChecker({required this.user});
 
   @override
   State<_ChildInfoChecker> createState() => _ChildInfoCheckerState();
@@ -52,7 +52,7 @@ class _ChildInfoCheckerState extends State<_ChildInfoChecker> {
     try {
       final childDoc = await FirebaseFirestore.instance
           .collection('children')
-          .doc(widget.child.uid)
+          .doc(widget.user.uid)
           .get();
 
       if (!childDoc.exists) {

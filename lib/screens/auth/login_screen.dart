@@ -185,9 +185,10 @@ class _LoginScreenState extends State<LoginScreen> {
       if (error != null) {
         _showError(error);
       } else {
-        // 로그인 성공 - AuthGate가 자동으로 HomePage로 이동시킴
-        // Navigator.pop을 사용하면 AuthGate가 인증 상태 변경을 감지하여 자동으로 화면 전환
-        Navigator.of(context).pop();
+        // 로그인 성공 - StartScreen으로 돌아가면 AuthGate가 자동으로 HomePage로 이동시킴
+        if (mounted) {
+          Navigator.of(context).pop();
+        }
       }
     } catch (e) {
       if (!mounted) return;

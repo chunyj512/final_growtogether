@@ -7,6 +7,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../theme/palette.dart';
 import '../../theme/fonts.dart';
 import '../../utils/page_transitions.dart';
+import '../../providers/todo_provider.dart';
+import '../../providers/points_provider.dart';
 import '../todo/todo_page.dart';
 import '../calendar/calendar_screen.dart';
 import '../settings/settings_screen.dart';
@@ -15,7 +17,6 @@ import '../diary/diary_detail_screen.dart';
 import '../counselor/counselor_selection_page.dart';
 import '../../repos/diary_repo.dart';
 import '../../repos/todo_ai_repo.dart';
-import '../../providers/todo_provider.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -290,7 +291,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   const SizedBox(height: 24),
                   _buildProgressRing(),
                   const SizedBox(height: 16),
-                  _buildRecommendationBanner(),
+                  _buildCurrentRoutineBanner(),
                   const SizedBox(height: 24),
                   _buildContentCards(),
                   const SizedBox(height: 32),
@@ -337,6 +338,80 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildPointsCard() {
+    return Consumer<PointsProvider>(
+      builder: (context, pointsProvider, child) {
+        final points = pointsProvider.points;
+        final isLoading = pointsProvider.isLoading;
+
+        return Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.05),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '보유 포인트',
+                style: TextStyle(
+                  fontFamily: AppFonts.primaryFont,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Palette.black,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Icon(
+                    Icons.stars,
+                    color: Palette.mainRed,
+                    size: 32,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          isLoading ? '로딩 중...' : '${points}P',
+                          style: TextStyle(
+                            fontFamily: AppFonts.primaryFont,
+                            fontSize: 24,
+                            fontWeight: FontWeight.bold,
+                            color: Palette.mainRed,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '루틴 완료로 포인트를 모으세요',
+                          style: TextStyle(
+                            fontFamily: AppFonts.primaryFont,
+                            fontSize: 12,
+                            color: Palette.greyText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -399,36 +474,55 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildRecommendationBanner() {
+  Widget _buildCurrentRoutineBanner() {
     return Consumer<TodoProvider>(
       builder: (context, todoProvider, child) {
         final routineItems = todoProvider.routineItems;
         
         if (_isLoadingRoutine || routineItems.isEmpty) {
           return Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
             decoration: BoxDecoration(
-              color: const Color(0xFFFFF8E1),
-              borderRadius: BorderRadius.circular(12),
+              color: Palette.mainRed.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: Palette.mainRed.withOpacity(0.3),
+                width: 1,
+              ),
             ),
             child: Row(
               children: [
-                const Icon(
-                  Icons.wb_sunny,
-                  color: Color(0xFFFFC107),
-                  size: 20,
+                Icon(
+                  Icons.access_time,
+                  color: Palette.mainRed,
+                  size: 24,
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 12),
                 Expanded(
-                  child: Text(
-                    _isLoadingRoutine 
-                        ? '루틴을 불러오는 중...'
-                        : '오늘의 루틴을 생성해보세요',
-                    style: TextStyle(
-                      fontFamily: AppFonts.primaryFont,
-                      fontSize: 14,
-                      color: Palette.black,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '지금 하고 있는 루틴',
+                        style: TextStyle(
+                          fontFamily: AppFonts.primaryFont,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: Palette.mainRed,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _isLoadingRoutine 
+                            ? '루틴을 불러오는 중...'
+                            : '오늘의 루틴을 생성해보세요',
+                        style: TextStyle(
+                          fontFamily: AppFonts.primaryFont,
+                          fontSize: 13,
+                          color: Palette.greyText,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -436,14 +530,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           );
         }
 
-        // 현재 시간에 가장 가까운 루틴 찾기
+        // 현재 시간보다 이전 루틴 중 가장 가까운 루틴 찾기
         final now = DateTime.now();
         final currentHour = now.hour;
         final currentMinute = now.minute;
         
         Map<String, dynamic>? currentRoutine;
-        int minTimeDiff = 999999;
+        int maxTimeDiff = -999999; // 음수 중 가장 큰 값 (즉, 가장 가까운 과거)
         
+        // 현재 시간 이전의 루틴 중 가장 가까운 것 찾기
         for (var item in routineItems) {
           final timeStr = (item['time'] ?? '').toString();
           if (timeStr.isEmpty) continue;
@@ -455,16 +550,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             
             final routineTime = hour * 60 + minute;
             final currentTime = currentHour * 60 + currentMinute;
-            int timeDiff = (routineTime - currentTime).abs();
+            int timeDiff = routineTime - currentTime;
             
-            if (routineTime >= currentTime && timeDiff < minTimeDiff) {
-              minTimeDiff = timeDiff;
+            // 현재 시간 이전(timeDiff < 0)이고 가장 가까운 루틴
+            if (timeDiff < 0 && timeDiff > maxTimeDiff) {
+              maxTimeDiff = timeDiff;
               currentRoutine = item;
             }
           }
         }
         
-        if (currentRoutine == null) {
+        // 현재 시간 이전 루틴이 없으면 가장 최근 루틴 찾기 (폴백)
+        if (currentRoutine == null && routineItems.isNotEmpty) {
+          // 모든 루틴 중 가장 늦은 시간의 루틴 선택
           for (var item in routineItems) {
             final timeStr = (item['time'] ?? '').toString();
             if (timeStr.isEmpty) continue;
@@ -475,43 +573,107 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               final minute = int.tryParse(timeMatch.group(2) ?? '') ?? 0;
               
               final routineTime = hour * 60 + minute;
-              final currentTime = currentHour * 60 + currentMinute;
-              int timeDiff = (routineTime - currentTime).abs();
               
-              if (timeDiff < minTimeDiff) {
-                minTimeDiff = timeDiff;
+              if (currentRoutine == null) {
                 currentRoutine = item;
+                maxTimeDiff = routineTime;
+              } else {
+                final currentRoutineTimeStr = (currentRoutine['time'] ?? '').toString();
+                final currentTimeMatch = RegExp(r'(\d{1,2})[:시](\d{1,2})?').firstMatch(currentRoutineTimeStr);
+                if (currentTimeMatch != null) {
+                  final currentRoutineHour = int.tryParse(currentTimeMatch.group(1) ?? '') ?? 0;
+                  final currentRoutineMinute = int.tryParse(currentTimeMatch.group(2) ?? '') ?? 0;
+                  final currentRoutineTime = currentRoutineHour * 60 + currentRoutineMinute;
+                  
+                  if (routineTime > currentRoutineTime) {
+                    currentRoutine = item;
+                    maxTimeDiff = routineTime;
+                  }
+                }
               }
             }
           }
         }
 
-        final displayText = currentRoutine != null
-            ? (currentRoutine['content'] ?? currentRoutine['title'] ?? '오늘의 루틴을 확인해보세요').toString()
-            : '오늘의 루틴을 확인해보세요';
+        final routineTime = currentRoutine?['time'] as String? ?? '';
+        final routineTitle = currentRoutine != null
+            ? (currentRoutine['title'] ?? currentRoutine['content'] ?? '').toString()
+            : '';
+        final isDone = currentRoutine?['done'] as bool? ?? false;
 
         return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
           decoration: BoxDecoration(
-            color: const Color(0xFFFFF8E1),
-            borderRadius: BorderRadius.circular(12),
+            color: isDone 
+                ? Palette.mainRed.withOpacity(0.1)
+                : Palette.mainRed.withOpacity(0.15),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: isDone 
+                  ? Palette.mainRed.withOpacity(0.3)
+                  : Palette.mainRed.withOpacity(0.5),
+              width: isDone ? 1 : 2,
+            ),
           ),
           child: Row(
             children: [
-              const Icon(
-                Icons.wb_sunny,
-                color: Color(0xFFFFC107),
-                size: 20,
+              Icon(
+                isDone ? Icons.check_circle : Icons.access_time,
+                color: Palette.mainRed,
+                size: 24,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  displayText,
-                  style: TextStyle(
-                    fontFamily: AppFonts.primaryFont,
-                    fontSize: 14,
-                    color: Palette.black,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          '지금 하고 있는 루틴',
+                          style: TextStyle(
+                            fontFamily: AppFonts.primaryFont,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: Palette.mainRed,
+                          ),
+                        ),
+                        if (routineTime.isNotEmpty) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: Palette.mainRed.withOpacity(0.2),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              routineTime,
+                              style: TextStyle(
+                                fontFamily: AppFonts.primaryFont,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: Palette.mainRed,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      routineTitle.isNotEmpty 
+                          ? routineTitle
+                          : '오늘의 루틴을 확인해보세요',
+                      style: TextStyle(
+                        fontFamily: AppFonts.primaryFont,
+                        fontSize: 13,
+                        color: routineTitle.isNotEmpty ? Palette.black : Palette.greyText,
+                        fontWeight: routineTitle.isNotEmpty ? FontWeight.w500 : FontWeight.normal,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -526,181 +688,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
-          child: _buildScheduleCard(),
+          child: _buildPointsCard(),
         ),
         const SizedBox(width: 12),
         Expanded(
           child: _buildDiaryCard(),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildScheduleCard() {
-    return Consumer<TodoProvider>(
-      builder: (context, todoProvider, child) {
-        final routineItems = todoProvider.routineItems;
-        final displayItems = routineItems.take(4).toList();
-        
-        return Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.05),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '오늘의 일정',
-                style: TextStyle(
-                  fontFamily: AppFonts.primaryFont,
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: Palette.black,
-                ),
-              ),
-              const SizedBox(height: 12),
-              if (_isLoadingRoutine)
-                Center(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: CircularProgressIndicator(
-                      color: Palette.mainRed,
-                      strokeWidth: 2,
-                    ),
-                  ),
-                )
-              else if (displayItems.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(
-                    '오늘 일정이 없어요',
-                    style: TextStyle(
-                      fontFamily: AppFonts.primaryFont,
-                      fontSize: 12,
-                      color: Palette.greyText,
-                    ),
-                  ),
-                )
-              else
-                ...(displayItems.map((item) {
-                  final timeStr = (item['time'] ?? '').toString();
-                  final title = (item['title'] ?? '').toString();
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: _buildScheduleItem(timeStr, title, false),
-                  );
-                }).toList()),
-              const SizedBox(height: 12),
-              GestureDetector(
-                onTap: () async {
-                  final hasRoutine = routineItems.isNotEmpty;
-                  
-                  if (!hasRoutine) {
-                    // 루틴이 없으면 TodoPage로 이동
-                    Navigator.pushReplacement(
-                      context,
-                      SlidePageRoute(
-                        page: const TodoPage(),
-                        direction: SlideDirection.left,
-                      ),
-                    );
-                  } else {
-                    // 루틴이 있으면 투두 페이지로 이동
-                    await Navigator.push(
-                      context,
-                      SlidePageRoute(
-                        page: const TodoPage(),
-                        direction: SlideDirection.left,
-                      ),
-                    );
-                    // 돌아왔을 때 루틴 새로고침
-                    _loadTodayRoutine();
-                  }
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-                  decoration: BoxDecoration(
-                    color: displayItems.isEmpty 
-                        ? Palette.mainRed 
-                        : const Color(0xFFE3F2FD),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        displayItems.isEmpty ? '생성하러 가기' : '보러 가기',
-                        style: TextStyle(
-                          fontFamily: AppFonts.primaryFont,
-                          fontSize: 12,
-                          color: displayItems.isEmpty 
-                              ? Colors.white 
-                              : const Color(0xFF1976D2),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Icon(
-                        Icons.arrow_forward,
-                        size: 14,
-                        color: displayItems.isEmpty 
-                            ? Colors.white 
-                            : const Color(0xFF1976D2),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildScheduleItem(String time, String content, bool isHighlighted) {
-    return Row(
-      children: [
-        Text(
-          time,
-          style: TextStyle(
-            fontFamily: AppFonts.primaryFont,
-            fontSize: 12,
-            color: isHighlighted ? Palette.mainRed : Palette.black,
-            fontWeight: isHighlighted ? FontWeight.bold : FontWeight.normal,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Row(
-            children: [
-              Text(
-                content,
-                style: TextStyle(
-                  fontFamily: AppFonts.primaryFont,
-                  fontSize: 12,
-                  color: isHighlighted ? Palette.mainRed : Palette.black,
-                  fontWeight: isHighlighted ? FontWeight.bold : FontWeight.normal,
-                ),
-              ),
-              if (isHighlighted) ...[
-                const SizedBox(width: 4),
-                const Icon(
-                  Icons.wb_sunny,
-                  size: 14,
-                  color: Color(0xFFFFC107),
-                ),
-              ],
-            ],
-          ),
         ),
       ],
     );

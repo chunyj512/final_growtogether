@@ -12,6 +12,7 @@ import '../settings/settings_screen.dart';
 import '../counselor/counselor_selection_page.dart';
 import '../../widgets/calendar_day_item.dart';
 import '../../widgets/todo_completion_popup.dart';
+import '../../widgets/points_earned_animation.dart';
 import 'activity_detail_modal.dart';
 import '../../providers/todo_provider.dart';
 import '../../repos/todo_ai_repo.dart';
@@ -838,6 +839,14 @@ class _TodoPageState extends State<TodoPage> {
                 final addedPoint = result['addedPoint'] as int? ?? 0;
                 final totalPoints = result['totalPoints'] as int? ?? 0;
                 
+                // 포인트 적립 애니메이션 표시
+                PointsEarnedAnimation.show(
+                  context,
+                  points: addedPoint,
+                  totalPoints: totalPoints,
+                );
+                
+                // SnackBar도 함께 표시 (선택사항)
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text('완료되었습니다! +${addedPoint}P (총 ${totalPoints}P)'),

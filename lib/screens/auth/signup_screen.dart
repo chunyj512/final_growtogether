@@ -426,9 +426,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
         _showError(error);
       } else {
         print('회원가입 성공');
-        // 회원가입 성공 - AuthGate가 자동으로 HomePage로 이동시킴
-        // 잠시 대기 후 화면 닫기 (AuthGate가 인증 상태 변경을 감지할 시간 확보)
-        await Future.delayed(const Duration(milliseconds: 500));
+        // 회원가입 성공 - StartScreen으로 돌아가면 AuthGate가 자동으로 HomePage로 이동시킴
         if (mounted) {
           Navigator.of(context).pop();
         }

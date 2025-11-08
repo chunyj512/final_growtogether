@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import '../../theme/palette.dart';
 import '../../theme/fonts.dart';
 
@@ -15,13 +14,11 @@ class DiaryDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final content = diaryData['content'] as String? ?? '';
-    final date = diaryData['date'] as String? ?? '';
     final additionalNote = diaryData['additionalNote'] as String? ?? '';
     final selectedTags = (diaryData['selectedTags'] as List<dynamic>?)
             ?.map((e) => e.toString())
             .toList() ??
         [];
-    final pointsUsed = diaryData['pointsUsed'] as int? ?? 50;
 
     return Scaffold(
       backgroundColor: Palette.background,
@@ -33,10 +30,7 @@ class DiaryDetailScreen extends StatelessWidget {
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
-          date.isNotEmpty
-              ? DateFormat('yyyy년 MM월 dd일', 'ko_KR')
-                  .format(DateFormat('yyyy-MM-dd').parse(date))
-              : '일기',
+          '일기',
           style: TextStyle(
             fontFamily: AppFonts.primaryFont,
             fontSize: 18,
@@ -56,7 +50,7 @@ class DiaryDetailScreen extends StatelessWidget {
               icon: Icons.lightbulb_outline,
               title: '오늘의 일기',
               child: Text(
-                content.isEmpty ? '일기 내용이 없습니다.' : content,
+                content.isEmpty ? '일기 내용이 없습니다.' : _removeDateFromDiary(content),
                 style: TextStyle(
                   fontFamily: AppFonts.primaryFont,
                   fontSize: 14,
@@ -111,35 +105,33 @@ class DiaryDetailScreen extends StatelessWidget {
                 ),
               ),
             ],
-            const SizedBox(height: 24),
-            // 포인트 정보
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Palette.mainRed.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.stars, color: Palette.mainRed, size: 20),
-                  const SizedBox(width: 8),
-                  Text(
-                    '사용 포인트: $pointsUsed',
-                    style: TextStyle(
-                      fontFamily: AppFonts.primaryFont,
-                      fontSize: 14,
-                      color: Palette.mainRed,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
-            ),
             const SizedBox(height: 32),
           ],
         ),
       ),
     );
+  }
+
+  /// 일기 내용에서 날짜 제거
+  String _removeDateFromDiary(String diary) {
+    if (diary.isEmpty) return diary;
+    
+    String cleaned = diary.trim();
+    
+    // 날짜 패턴 제거 (예: "2023년 10월 1일", "2023.10.1", "10월 1일" 등)
+    cleaned = cleaned.replaceAll(RegExp(r'^\d{4}년\s*\d{1,2}월\s*\d{1,2}일[,\s]*', multiLine: true), '');
+    cleaned = cleaned.replaceAll(RegExp(r'^\d{4}\.\d{1,2}\.\d{1,2}[,\s]*', multiLine: true), '');
+    cleaned = cleaned.replaceAll(RegExp(r'^\d{1,2}월\s*\d{1,2}일[,\s]*', multiLine: true), '');
+    cleaned = cleaned.replaceAll(RegExp(r'^오늘은\s*\d{4}년[,\s]*', caseSensitive: false, multiLine: true), '');
+    cleaned = cleaned.replaceAll(RegExp(r'^오늘은[,\s]*', caseSensitive: false, multiLine: true), '');
+    
+    // 요일 제거 (예: "월요일", "화요일", "수요일", "목요일", "금요일", "토요일", "일요일")
+    cleaned = cleaned.replaceAll(RegExp(r'^(월|화|수|목|금|토|일)요일[,\s]*', multiLine: true), '');
+    
+    // 제목 패턴 제거 (예: "오늘의 일기", "일기" 등으로 시작하는 경우)
+    cleaned = cleaned.replaceAll(RegExp(r'^(오늘의\s*일기|일기)[:：\s]*', caseSensitive: false, multiLine: true), '');
+    
+    return cleaned.trim();
   }
 
   Widget _buildSection({

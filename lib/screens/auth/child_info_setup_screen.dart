@@ -263,14 +263,32 @@ class _ChildInfoSetupScreenState extends State<ChildInfoSetupScreen> {
     });
 
     try {
-      await FirebaseFirestore.instance
+      final docRef = FirebaseFirestore.instance
           .collection('children')
-          .doc(user.uid)
-          .update({
+          .doc(user.uid);
+      
+      // 문서 존재 여부 확인
+      final docSnapshot = await docRef.get();
+      
+      final updateData = {
         'activeTags': _selectedTags,
         'sleepPattern': _sleepPattern,
         'updatedAt': FieldValue.serverTimestamp(),
-      });
+      };
+
+      if (docSnapshot.exists) {
+        // 문서가 존재하면 업데이트
+        await docRef.update(updateData);
+      } else {
+        // 문서가 없으면 생성 (기본값 포함)
+        await docRef.set({
+          ...updateData,
+          'name': '', // 기본값
+          'ageMonth': 0, // 기본값
+          'selectedPackages': [], // 기본값
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
 
       if (!mounted) return;
 
@@ -301,14 +319,32 @@ class _ChildInfoSetupScreenState extends State<ChildInfoSetupScreen> {
     });
 
     try {
-      await FirebaseFirestore.instance
+      final docRef = FirebaseFirestore.instance
           .collection('children')
-          .doc(user.uid)
-          .update({
+          .doc(user.uid);
+      
+      // 문서 존재 여부 확인
+      final docSnapshot = await docRef.get();
+      
+      final updateData = {
         'activeTags': [],
         'sleepPattern': 'regular',
         'updatedAt': FieldValue.serverTimestamp(),
-      });
+      };
+
+      if (docSnapshot.exists) {
+        // 문서가 존재하면 업데이트
+        await docRef.update(updateData);
+      } else {
+        // 문서가 없으면 생성 (기본값 포함)
+        await docRef.set({
+          ...updateData,
+          'name': '', // 기본값
+          'ageMonth': 0, // 기본값
+          'selectedPackages': [], // 기본값
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
 
       if (!mounted) return;
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
 import 'package:intl/intl.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../../theme/palette.dart';
 import '../../theme/fonts.dart';
 import '../../utils/page_transitions.dart';
@@ -47,8 +48,12 @@ class _DiaryGeneratingScreenState extends State<DiaryGeneratingScreen> {
           .cast<String>()
           .toList();
 
-      // TODO: 실제 childId를 가져와야 함 (현재는 테스트용)
-      const childId = 'test_child';
+      // 실제 사용자 UID를 childId로 사용
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        throw Exception('로그인이 필요합니다.');
+      }
+      final childId = user.uid;
       final date = DateFormat('yyyy-MM-dd').format(DateTime.now());
 
       print('📝 [DiaryGeneratingScreen] 일기 생성 시작');
@@ -82,7 +87,7 @@ class _DiaryGeneratingScreenState extends State<DiaryGeneratingScreen> {
               additionalNote: widget.additionalNote,
               selectedTags: widget.selectedTags,
               generatedDiary: result['preview'] as String? ?? '',
-              pointsToUse: result['pointsToUse'] as int? ?? 50,
+              pointsToUse: result['pointsToUse'] as int? ?? 30,
             ),
           ),
         );
