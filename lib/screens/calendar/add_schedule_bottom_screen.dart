@@ -26,9 +26,6 @@ class _AddScheduleBottomScreenState extends State<AddScheduleBottomScreen> {
   final TextEditingController descriptionController = TextEditingController();
   TimeOfDay? startTime;
   TimeOfDay? endTime;
-  Set<String> selectedDays = {};
-
-  final List<String> weekdays = ['월', '화', '수', '목', '금', '토', '일'];
 
   @override
   void initState() {
@@ -44,12 +41,6 @@ class _AddScheduleBottomScreenState extends State<AddScheduleBottomScreen> {
     }
     if (widget.suggestedEndTime != null) {
       endTime = widget.suggestedEndTime;
-    }
-    // 오늘 요일 기본 선택
-    final today = DateTime.now();
-    final dayIndex = today.weekday - 1; // Monday = 0
-    if (dayIndex < weekdays.length) {
-      selectedDays.add(weekdays[dayIndex]);
     }
   }
 
@@ -68,7 +59,6 @@ class _AddScheduleBottomScreenState extends State<AddScheduleBottomScreen> {
           : startTime != null
               ? startTime!.format(context)
               : '시간 미정',
-      'days': selectedDays.isEmpty ? '오늘' : selectedDays.join(', '),
       if (descriptionController.text.isNotEmpty) 'description': descriptionController.text,
     };
 
@@ -204,35 +194,6 @@ class _AddScheduleBottomScreenState extends State<AddScheduleBottomScreen> {
                 ),
               ],
             ),
-            SizedBox(height: 24),
-
-            // 요일 선택
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text('반복 요일을 선택해주세요',
-                  style: TextStyle(fontWeight: FontWeight.bold)),
-            ),
-            SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              children: weekdays.map((day) {
-                final selected = selectedDays.contains(day);
-                return ChoiceChip(
-                  label: Text(day),
-                  selected: selected,
-                  onSelected: (val) {
-                    setState(() {
-                      if (selected) {
-                        selectedDays.remove(day);
-                      } else {
-                        selectedDays.add(day);
-                      }
-                    });
-                  },
-                );
-              }).toList(),
-            ),
-
             SizedBox(height: 24),
 
             ElevatedButton(

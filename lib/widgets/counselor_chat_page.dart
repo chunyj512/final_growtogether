@@ -5,7 +5,6 @@ import 'package:growtogether/widgets/todo_recommend_popup.dart';
 import 'package:provider/provider.dart';
 import 'package:growtogether/providers/todo_provider.dart';
 import 'package:growtogether/utils/gpt_utils.dart';
-import 'package:growtogether/providers/calendar_provider.dart';
 import 'package:growtogether/screens/calendar/add_schedule_bottom_screen.dart';
 import 'package:growtogether/screens/home/home_page.dart';
 import 'package:growtogether/screens/calendar/calendar_screen.dart';
@@ -16,6 +15,7 @@ import 'package:growtogether/repos/todo_ai_repo.dart';
 import 'package:growtogether/repos/routine_repo.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:intl/intl.dart';
+import 'package:growtogether/theme/fonts.dart';
 
 class CounselorChatPage extends StatefulWidget {
   final String counselorName;
@@ -105,37 +105,208 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
     }
   }
 
-  /// 시간 문자열을 DateTime으로 파싱
-  /// "HH:mm - HH:mm" 또는 "HH:mm" 형식 지원
-  DateTime? _parseTimeString(String timeStr, {bool isStart = true}) {
-    if (timeStr == '시간 미정') return null;
-    
+  /// 시간 문자열을 분으로 변환
+  int _timeToMinutes(String timeStr) {
+    final match = RegExp(r'(\d{1,2})[:시](\d{1,2})?').firstMatch(timeStr);
+    if (match == null) return 0;
+    final hour = int.tryParse(match.group(1) ?? '') ?? 0;
+    final minute = int.tryParse(match.group(2) ?? '') ?? 0;
+    return hour * 60 + minute;
+  }
+
+  /// 비어있는 시간대 가져오기
+  Future<List<TimeOfDay>> _getAvailableTimeSlots() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return [];
+
     try {
-      // "HH:mm - HH:mm" 형식 파싱
-      if (timeStr.contains(' - ')) {
-        final parts = timeStr.split(' - ');
-        final timePart = isStart ? parts[0].trim() : parts[1].trim();
-        return _parseSingleTime(timePart);
-      } else {
-        // "HH:mm" 형식 파싱
-        return _parseSingleTime(timeStr);
+      final now = DateTime.now();
+      final dateStr = DateFormat('yyyy-MM-dd').format(now);
+      
+      // 오늘의 루틴 가져오기
+      final routineData = await _routineRepo.getRoutineRecommendation(
+        childId: user.uid,
+        date: dateStr,
+      );
+
+      // 사용 중인 시간대 추출
+      Set<int> usedMinutes = {};
+      if (routineData != null && routineData['items'] != null) {
+        final items = routineData['items'] as List<dynamic>;
+        for (var item in items) {
+          final timeStr = (item['time'] ?? '').toString();
+          if (timeStr.isNotEmpty) {
+            final minutes = _timeToMinutes(timeStr);
+            if (minutes > 0) {
+              usedMinutes.add(minutes);
+            }
+          }
+        }
       }
+
+      // 비어있는 시간대 생성 (오전 6시부터 오후 10시까지, 30분 단위)
+      List<TimeOfDay> availableSlots = [];
+      final nowMinutes = now.hour * 60 + now.minute;
+      
+      for (int hour = 6; hour < 22; hour++) {
+        for (int minute = 0; minute < 60; minute += 30) {
+          final slotMinutes = hour * 60 + minute;
+          // 현재 시간 이후의 시간대만 추천
+          if (slotMinutes > nowMinutes && !usedMinutes.contains(slotMinutes)) {
+            availableSlots.add(TimeOfDay(hour: hour, minute: minute));
+          }
+        }
+      }
+
+      // 최대 10개만 반환
+      return availableSlots.take(10).toList();
     } catch (e) {
-      print('시간 파싱 실패: $e');
-      return null;
+      print('❌ [CounselorChatPage] 비어있는 시간대 가져오기 실패: $e');
+      return [];
     }
   }
 
-  /// 단일 시간 문자열을 DateTime으로 변환
-  DateTime _parseSingleTime(String timeStr) {
-    final parts = timeStr.split(':');
-    if (parts.length != 2) return DateTime.now();
+  /// 시간 선택 모달 표시 (비어있는 시간대 추천)
+  Future<TimeOfDay?> _pickTimeWithRecommendation() async {
+    final availableSlots = await _getAvailableTimeSlots();
     
-    final hour = int.tryParse(parts[0]) ?? DateTime.now().hour;
-    final minute = int.tryParse(parts[1]) ?? 0;
-    
-    final now = DateTime.now();
-    return DateTime(now.year, now.month, now.day, hour, minute);
+    if (availableSlots.isEmpty) {
+      final picked = await showTimePicker(
+        context: context,
+        initialTime: TimeOfDay.now(),
+        initialEntryMode: TimePickerEntryMode.dial,
+      );
+      return picked;
+    }
+
+    final picked = await showModalBottomSheet<TimeOfDay>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '비어있는 시간대 선택',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                fontFamily: AppFonts.primaryFont,
+                color: Palette.black,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Flexible(
+              child: GridView.builder(
+                shrinkWrap: true,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 3,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
+                  childAspectRatio: 2.5,
+                ),
+                itemCount: availableSlots.length,
+                itemBuilder: (context, index) {
+                  final slot = availableSlots[index];
+                  
+                  return GestureDetector(
+                    onTap: () => Navigator.pop(context, slot),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: Palette.greyBackground,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: Palette.greyBorder,
+                          width: 1,
+                        ),
+                      ),
+                      child: Center(
+                        child: Text(
+                          '${slot.hour.toString().padLeft(2, '0')}:${slot.minute.toString().padLeft(2, '0')}',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            fontFamily: AppFonts.primaryFont,
+                            color: Palette.black,
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      _pickTimeDirectly();
+                    },
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: Palette.mainRed),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    child: Text(
+                      '직접 입력',
+                      style: TextStyle(
+                        fontFamily: AppFonts.primaryFont,
+                        fontSize: 14,
+                        color: Palette.mainRed,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.pop(context),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Palette.greyBackground,
+                      foregroundColor: Palette.greyText,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    child: Text(
+                      '취소',
+                      style: TextStyle(
+                        fontFamily: AppFonts.primaryFont,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+
+    return picked;
+  }
+
+  /// 직접 시간 입력
+  Future<TimeOfDay?> _pickTimeDirectly() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.now(),
+      initialEntryMode: TimePickerEntryMode.dial,
+    );
+    return picked;
   }
 
   Future<void> _addTodoAndCalendar(Map<String, String> todo) async {
@@ -151,21 +322,25 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
     final timeStr = todo['time'] ?? '시간 미정';
     final description = todo['description'] ?? '';
     
-    // 시간 파싱
-    final startTime = _parseTimeString(timeStr, isStart: true);
-    
-    // 기본 시간 설정 (시간이 없으면 현재 시간으로 설정)
-    final now = DateTime.now();
-    final defaultStart = startTime ?? now;
-    final dateStr = DateFormat('yyyy-MM-dd').format(defaultStart);
-    
-    // 시간을 HH:mm 형식으로 변환
+    // 시간 파싱 (HH:mm 또는 HH:mm - HH:mm 형식)
     String formattedTime = timeStr;
-    if (startTime != null) {
-      formattedTime = '${startTime.hour.toString().padLeft(2, '0')}:${startTime.minute.toString().padLeft(2, '0')}';
+    if (timeStr != '시간 미정' && timeStr.contains(':')) {
+      // HH:mm 형식이면 그대로 사용
+      if (!timeStr.contains(' - ')) {
+        formattedTime = timeStr;
+      } else {
+        // HH:mm - HH:mm 형식이면 시작 시간만 사용
+        final parts = timeStr.split(' - ');
+        formattedTime = parts[0].trim();
+      }
     } else if (timeStr == '시간 미정') {
+      // 시간이 없으면 현재 시간으로 설정
+      final now = DateTime.now();
       formattedTime = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
     }
+    
+    final now = DateTime.now();
+    final dateStr = DateFormat('yyyy-MM-dd').format(now);
 
     try {
       // routine_recommendations에 추가
@@ -404,27 +579,31 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
                     }
 
                     // 빈 시간대 추천 (오늘 날짜 기준)
-                    final today = DateTime.now();
-                    final calendarEvents = context.read<CalendarProvider>().getEventsForDay(today);
+                    final availableSlots = await _getAvailableTimeSlots();
                     
-                    // 간단한 시간 추천: 오전 10시 또는 오후 2시
+                    // 첫 번째 비어있는 시간대 추천
                     TimeOfDay? suggestedStart;
                     TimeOfDay? suggestedEnd;
                     
-                    // 오전 10시가 비어있으면 추천
-                    final morningTime = TimeOfDay(hour: 10, minute: 0);
-                    final hasMorningConflict = calendarEvents.any((e) {
-                      final eventTime = e.date;
-                      return eventTime.hour == 10;
-                    });
-                    
-                    if (!hasMorningConflict) {
-                      suggestedStart = morningTime;
-                      suggestedEnd = TimeOfDay(hour: 11, minute: 0);
+                    if (availableSlots.isNotEmpty) {
+                      suggestedStart = availableSlots.first;
+                      suggestedEnd = TimeOfDay(
+                        hour: suggestedStart.hour,
+                        minute: (suggestedStart.minute + 30) % 60,
+                      );
+                      if ((suggestedStart.minute + 30) >= 60) {
+                        suggestedEnd = TimeOfDay(hour: suggestedStart.hour + 1, minute: 0);
+                      }
                     } else {
-                      // 오후 2시 추천
-                      suggestedStart = TimeOfDay(hour: 14, minute: 0);
-                      suggestedEnd = TimeOfDay(hour: 15, minute: 0);
+                      // 비어있는 시간대가 없으면 오전 10시 또는 오후 2시 추천
+                      final now = DateTime.now();
+                      if (now.hour < 10) {
+                        suggestedStart = TimeOfDay(hour: 10, minute: 0);
+                        suggestedEnd = TimeOfDay(hour: 11, minute: 0);
+                      } else {
+                        suggestedStart = TimeOfDay(hour: 14, minute: 0);
+                        suggestedEnd = TimeOfDay(hour: 15, minute: 0);
+                      }
                     }
 
                     setState(() => _showPopup = false);
@@ -467,24 +646,30 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
                     }
 
                     // 빈 시간대 추천
-                    final today = DateTime.now();
-                    final calendarEvents = context.read<CalendarProvider>().getEventsForDay(today);
+                    final availableSlots = await _getAvailableTimeSlots();
                     
                     TimeOfDay? suggestedStart;
                     TimeOfDay? suggestedEnd;
                     
-                    final morningTime = TimeOfDay(hour: 10, minute: 0);
-                    final hasMorningConflict = calendarEvents.any((e) {
-                      final eventTime = e.date;
-                      return eventTime.hour == 10;
-                    });
-                    
-                    if (!hasMorningConflict) {
-                      suggestedStart = morningTime;
-                      suggestedEnd = TimeOfDay(hour: 11, minute: 0);
+                    if (availableSlots.isNotEmpty) {
+                      suggestedStart = availableSlots.first;
+                      suggestedEnd = TimeOfDay(
+                        hour: suggestedStart.hour,
+                        minute: (suggestedStart.minute + 30) % 60,
+                      );
+                      if ((suggestedStart.minute + 30) >= 60) {
+                        suggestedEnd = TimeOfDay(hour: suggestedStart.hour + 1, minute: 0);
+                      }
                     } else {
-                      suggestedStart = TimeOfDay(hour: 14, minute: 0);
-                      suggestedEnd = TimeOfDay(hour: 15, minute: 0);
+                      // 비어있는 시간대가 없으면 오전 10시 또는 오후 2시 추천
+                      final now = DateTime.now();
+                      if (now.hour < 10) {
+                        suggestedStart = TimeOfDay(hour: 10, minute: 0);
+                        suggestedEnd = TimeOfDay(hour: 11, minute: 0);
+                      } else {
+                        suggestedStart = TimeOfDay(hour: 14, minute: 0);
+                        suggestedEnd = TimeOfDay(hour: 15, minute: 0);
+                      }
                     }
 
                     showModalBottomSheet(
