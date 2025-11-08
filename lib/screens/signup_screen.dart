@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/auth_service.dart';
 
 class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key});
@@ -11,8 +12,10 @@ class _SignUpScreenState extends State<SignUpScreen> {
   final TextEditingController nameController = TextEditingController();
   final TextEditingController emailController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
+  final AuthService _authService = AuthService();
 
   bool _obscurePassword = true;
+  bool _isLoading = false;
 
   final Color mainColor = const Color(0xFFD26A5C);
 
@@ -120,22 +123,30 @@ class _SignUpScreenState extends State<SignUpScreen> {
                 width: double.infinity,
                 height: 55,
                 child: ElevatedButton(
-                  onPressed: () {
-                    print('회원가입 시도');
-                  },
+                  onPressed: _isLoading ? null : _handleSignUp,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: mainColor,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                     ),
+                    disabledBackgroundColor: Colors.grey,
                   ),
-                  child: const Text(
-                    '계정 만들기',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+                  child: _isLoading
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                          ),
+                        )
+                      : const Text(
+                          '계정 만들기',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                 ),
               ),
 
@@ -168,5 +179,75 @@ class _SignUpScreenState extends State<SignUpScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _handleSignUp() async {
+    // 입력 검증
+    if (nameController.text.trim().isEmpty) {
+      _showError('이름을 입력해주세요.');
+      return;
+    }
+    if (emailController.text.trim().isEmpty) {
+      _showError('이메일을 입력해주세요.');
+      return;
+    }
+    if (passwordController.text.isEmpty) {
+      _showError('비밀번호를 입력해주세요.');
+      return;
+    }
+    if (passwordController.text.length < 6) {
+      _showError('비밀번호는 최소 6자 이상이어야 합니다.');
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      final error = await _authService.signUp(
+        name: nameController.text.trim(),
+        email: emailController.text.trim(),
+        password: passwordController.text,
+        dday: null, // 출산 예정일은 나중에 설정할 수 있도록 null로 설정
+      );
+
+      if (!mounted) return;
+
+      if (error != null) {
+        _showError(error);
+      } else {
+        // 회원가입 성공 - AuthGate가 자동으로 HomePage로 이동시킴
+        // Navigator.pop을 사용하면 AuthGate가 인증 상태 변경을 감지하여 자동으로 화면 전환
+        Navigator.of(context).pop();
+      }
+    } catch (e) {
+      if (!mounted) return;
+      _showError('알 수 없는 오류가 발생했습니다: $e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Colors.red,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    nameController.dispose();
+    emailController.dispose();
+    passwordController.dispose();
+    super.dispose();
   }
 }

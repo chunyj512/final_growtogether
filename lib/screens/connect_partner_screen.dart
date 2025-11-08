@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../services/auth_service.dart';
+import 'connect_complete_screen.dart';
 
 class ConnectPartnerScreen extends StatefulWidget {
   const ConnectPartnerScreen({super.key});
@@ -8,7 +10,9 @@ class ConnectPartnerScreen extends StatefulWidget {
 }
 
 class _ConnectPartnerScreenState extends State<ConnectPartnerScreen> {
-  final TextEditingController _partnerIdController = TextEditingController();
+  final TextEditingController _inviteCodeController = TextEditingController();
+  final AuthService _authService = AuthService();
+  bool _isLoading = false;
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +25,7 @@ class _ConnectPartnerScreenState extends State<ConnectPartnerScreen> {
             children: [
               const SizedBox(height: 40),
               const Text(
-                '상대 배우자의\n아이디를 입력하세요',
+                '상대 배우자의\n초대코드를 입력하세요',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 24,
@@ -38,14 +42,15 @@ class _ConnectPartnerScreenState extends State<ConnectPartnerScreen> {
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.person_outline, color: Colors.grey),
+                    const Icon(Icons.vpn_key_outlined, color: Colors.grey),
                     const SizedBox(width: 10),
                     Expanded(
                       child: TextField(
-                        controller: _partnerIdController,
+                        controller: _inviteCodeController,
+                        textCapitalization: TextCapitalization.characters,
                         decoration: const InputDecoration(
                           border: InputBorder.none,
-                          hintText: '같이 키우기',
+                          hintText: '초대코드 입력 (예: ABC123)',
                           hintStyle: TextStyle(color: Colors.grey),
                         ),
                       ),
@@ -61,15 +66,22 @@ class _ConnectPartnerScreenState extends State<ConnectPartnerScreen> {
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
+                  disabledBackgroundColor: Colors.grey,
                 ),
-                onPressed: () {
-                  // 나중에 연결 요청 API 호출 예정
-                  print('입력된 ID: ${_partnerIdController.text}');
-                },
-                child: const Text(
-                  '확인하기',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
+                onPressed: _isLoading ? null : _handleConnect,
+                child: _isLoading
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                        ),
+                      )
+                    : const Text(
+                        '확인하기',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
               ),
               const SizedBox(height: 12),
               ElevatedButton(
@@ -80,8 +92,8 @@ class _ConnectPartnerScreenState extends State<ConnectPartnerScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                onPressed: () {
-                  Navigator.pop(context); // 이전 화면으로 돌아가기
+                onPressed: _isLoading ? null : () {
+                  Navigator.pop(context);
                 },
                 child: const Text(
                   '뒤로가기',
@@ -93,5 +105,63 @@ class _ConnectPartnerScreenState extends State<ConnectPartnerScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _handleConnect() async {
+    final inviteCode = _inviteCodeController.text.trim().toUpperCase();
+    
+    if (inviteCode.isEmpty) {
+      _showError('초대코드를 입력해주세요.');
+      return;
+    }
+
+    if (inviteCode.length != 6) {
+      _showError('초대코드는 6자리입니다.');
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      final error = await _authService.linkSpouseByInviteCode(inviteCode);
+
+      if (!mounted) return;
+
+      if (error != null) {
+        _showError(error);
+      } else {
+        // 연결 성공 - 완료 화면으로 이동
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => const ConnectCompleteScreen()),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      _showError('알 수 없는 오류가 발생했습니다: $e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Colors.red,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _inviteCodeController.dispose();
+    super.dispose();
   }
 }

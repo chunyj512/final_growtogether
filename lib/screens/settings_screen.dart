@@ -1,17 +1,18 @@
 import 'package:flutter/material.dart';
-// import 'package:flutter/services.dart';
-// import 'package:cloud_firestore/cloud_firestore.dart';
-// import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/services.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../theme/palette.dart';
 import '../theme/fonts.dart';
 import '../utils/page_transitions.dart';
-import 'start_screen.dart';
+import '../services/auth_service.dart';
 import 'package_selection_screen.dart';
 import '../data/package_data.dart';
 import 'home_page.dart';
 import 'calendar_screen.dart';
 import 'todo_page.dart';
 import 'counselor_selection_page.dart';
+import 'connect_partner_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -23,8 +24,11 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   String? inviteCode;
   String? spouseName;
+  String? userName;
+  String? userEmail;
   String? appliedPackage = '맞벌이 부모 팩'; // 현재 적용된 팩 (임시 데이터)
   int points = 340; // 보유 포인트 (임시 데이터)
+  final AuthService _authService = AuthService();
 
   @override
   void initState() {
@@ -33,24 +37,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _loadUserData() async {
-    // Firebase 관련 코드는 주석 처리 (에러 방지)
-    // final uid = FirebaseAuth.instance.currentUser?.uid;
-    // if (uid != null) {
-    //   final doc = await FirebaseFirestore.instance.collection('users').doc(uid).get();
-    //   final data = doc.data();
-    //   if (data != null) {
-    //     setState(() {
-    //       inviteCode = data['inviteCode'];
-    //     });
-    //   }
-    // }
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid != null) {
+      try {
+        final doc = await FirebaseFirestore.instance.collection('users').doc(uid).get();
+        final data = doc.data();
+        if (data != null && mounted) {
+          setState(() {
+            inviteCode = data['inviteCode'] as String?;
+            spouseName = data['spouseName'] as String?;
+            userName = data['name'] as String?;
+            userEmail = FirebaseAuth.instance.currentUser?.email;
+          });
+        }
+      } catch (e) {
+        print('사용자 데이터 로드 실패: $e');
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    // final user = FirebaseAuth.instance.currentUser;
-    final userName = '유정맘'; // 임시 데이터
-    final userEmail = 'user@naver.com'; // 임시 데이터
     final childName = '하린';
     final childAge = '21개월';
     final childGender = '여아';
@@ -88,7 +95,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: Column(
           children: [
             // 사용자 정보 카드
-            _buildUserInfoCard(userName, userEmail),
+            _buildUserInfoCard(userName ?? '사용자', userEmail ?? 'user@example.com'),
+            const SizedBox(height: 16),
+            // 부부 연결 카드
+            _buildPartnerConnectionCard(),
             const SizedBox(height: 16),
             // 아이 정보 카드
             _buildChildInfoCard(childName, childAge, childGender, childFeature),
@@ -209,12 +219,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           // 로그아웃 버튼
           OutlinedButton(
             onPressed: () async {
-              // await FirebaseAuth.instance.signOut();
-              Navigator.pushAndRemoveUntil(
-                context,
-                MaterialPageRoute(builder: (_) => const StartScreen()),
-                (route) => false,
-              );
+              await _authService.logout();
+              // AuthGate가 자동으로 StartScreen으로 이동시킴
+              // Navigator는 필요 없음 (AuthGate가 처리)
             },
             style: OutlinedButton.styleFrom(
               side: BorderSide(color: Colors.grey[300]!),
@@ -231,6 +238,141 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 color: Palette.greyText,
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPartnerConnectionCard() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                '부부 연결',
+                style: TextStyle(
+                  fontFamily: AppFonts.primaryFont,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Palette.black,
+                ),
+              ),
+              if (spouseName == null)
+                OutlinedButton(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const ConnectPartnerScreen()),
+                    ).then((_) {
+                      _loadUserData(); // 연결 후 데이터 새로고침
+                    });
+                  },
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(color: Palette.mainRed),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  child: Text(
+                    '배우자 연결하기',
+                    style: TextStyle(
+                      fontFamily: AppFonts.primaryFont,
+                      fontSize: 12,
+                      color: Palette.mainRed,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (spouseName != null)
+            Text(
+              '연결된 배우자: $spouseName',
+              style: TextStyle(
+                fontFamily: AppFonts.primaryFont,
+                fontSize: 14,
+                color: Palette.black,
+              ),
+            )
+          else
+            Text(
+              '배우자가 연결되지 않았습니다',
+              style: TextStyle(
+                fontFamily: AppFonts.primaryFont,
+                fontSize: 14,
+                color: Palette.greyText,
+              ),
+            ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF4F2),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '내 초대코드',
+                        style: TextStyle(
+                          fontFamily: AppFonts.primaryFont,
+                          fontSize: 12,
+                          color: Palette.greyText,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          Text(
+                            inviteCode ?? '로딩 중...',
+                            style: TextStyle(
+                              fontFamily: AppFonts.primaryFont,
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: Palette.mainRed,
+                              letterSpacing: 2,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          GestureDetector(
+                            onTap: () {
+                              if (inviteCode != null) {
+                                Clipboard.setData(ClipboardData(text: inviteCode!));
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('초대코드가 복사되었습니다: $inviteCode'),
+                                    behavior: SnackBarBehavior.floating,
+                                  ),
+                                );
+                              }
+                            },
+                            child: Icon(
+                              Icons.copy,
+                              size: 18,
+                              color: Palette.greyText,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),

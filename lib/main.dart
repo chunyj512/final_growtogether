@@ -27,6 +27,9 @@ import 'screens/start_screen.dart';
 import 'screens/signup_screen.dart';
 import 'screens/settings_screen.dart';
 
+// Widgets
+import 'widgets/auth_gate.dart';
+
 // Firebase / Auth
 import 'firebase_options.dart';
 
@@ -100,9 +103,10 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Grow Together',
-      // 시작점: 메인 페이지 (개발용)
-      home: const HomePage(),
-      // home: const AuthGate(), // 프로덕션에서는 AuthGate 사용
+      // 인증 상태에 따라 자동으로 화면 전환
+      home: const AuthGate(),
+      // 개발 모드로 직접 HomePage로 가려면 아래 주석 해제
+      // home: const HomePage(),
       // 모든 라우트를 합집합으로 등록
       routes: {
         '/start': (context) => const StartScreen(),
