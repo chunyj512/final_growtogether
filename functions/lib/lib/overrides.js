@@ -7,8 +7,21 @@ exports.applyOverrides = applyOverrides;
 exports.fillFallbacks = fillFallbacks;
 const time_js_1 = require("./time.js");
 function applyOverrides(slots, overrides) {
+    // 이미 사용된 활동 추적 (중복 방지)
+    const usedActivities = new Set();
+    // 먼저 이미 채워진 활동들을 수집
+    for (const slot of slots) {
+        if (slot.activity) {
+            usedActivities.add(slot.activity);
+        }
+    }
     for (const ov of overrides) {
         const { when, item, action } = ov;
+        // 이미 사용된 활동이면 스킵 (중복 방지)
+        if (usedActivities.has(item.activity)) {
+            console.debug(`[applyOverrides] 중복 활동 스킵: ${item.activity}`);
+            continue;
+        }
         // 기존 슬롯에 매칭되는지 확인
         let matched = false;
         for (const slot of slots) {
@@ -21,6 +34,7 @@ function applyOverrides(slots, overrides) {
                     slot.tags = item.tags;
                     slot.tip = item.tip;
                     slot.__source = 'package';
+                    usedActivities.add(item.activity);
                 }
                 else if (action === 'insert') {
                     if (!slot.activity) {
@@ -28,8 +42,10 @@ function applyOverrides(slots, overrides) {
                         slot.tags = item.tags;
                         slot.tip = item.tip;
                         slot.__source = 'package';
+                        usedActivities.add(item.activity);
                     }
                 }
+                break; // 한 슬롯에만 적용
             }
         }
         // insert 액션이고 매칭된 슬롯이 없으면 새 슬롯 추가
@@ -41,6 +57,7 @@ function applyOverrides(slots, overrides) {
                 tip: item.tip,
                 __source: 'package',
             });
+            usedActivities.add(item.activity);
         }
     }
 }

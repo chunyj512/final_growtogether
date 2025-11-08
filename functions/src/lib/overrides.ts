@@ -6,8 +6,24 @@ import {PackageOverride, Slot} from '../types.js';
 import {within} from './time.js';
 
 export function applyOverrides(slots: Slot[], overrides: PackageOverride[]) {
+  // 이미 사용된 활동 추적 (중복 방지)
+  const usedActivities = new Set<string>();
+  
+  // 먼저 이미 채워진 활동들을 수집
+  for (const slot of slots) {
+    if (slot.activity) {
+      usedActivities.add(slot.activity);
+    }
+  }
+  
   for (const ov of overrides) {
     const {when, item, action} = ov;
+    
+    // 이미 사용된 활동이면 스킵 (중복 방지)
+    if (usedActivities.has(item.activity)) {
+      console.debug(`[applyOverrides] 중복 활동 스킵: ${item.activity}`);
+      continue;
+    }
     
     // 기존 슬롯에 매칭되는지 확인
     let matched = false;
@@ -23,14 +39,17 @@ export function applyOverrides(slots: Slot[], overrides: PackageOverride[]) {
           slot.tags = item.tags;
           slot.tip = item.tip;
           slot.__source = 'package';
+          usedActivities.add(item.activity);
         } else if (action === 'insert') {
           if (!slot.activity) {
             slot.activity = item.activity;
             slot.tags = item.tags;
             slot.tip = item.tip;
             slot.__source = 'package';
+            usedActivities.add(item.activity);
           }
         }
+        break; // 한 슬롯에만 적용
       }
     }
     
@@ -43,6 +62,7 @@ export function applyOverrides(slots: Slot[], overrides: PackageOverride[]) {
         tip: item.tip,
         __source: 'package',
       });
+      usedActivities.add(item.activity);
     }
   }
 }
