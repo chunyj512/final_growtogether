@@ -34,6 +34,9 @@ import 'screens/settings/settings_screen.dart';
 // Widgets
 import 'widgets/auth_gate.dart';
 
+// Utils
+import 'utils/page_transitions.dart';
+
 // Firebase / Auth
 import 'firebase_options.dart';
 
@@ -139,6 +142,18 @@ class MyApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
+      // ✅ 스와이프 제거 + 부드러운 페이드 전환만 적용
+      theme: ThemeData(
+        pageTransitionsTheme: const PageTransitionsTheme(
+          builders: {
+            TargetPlatform.android: FadeOnlyTransitionsBuilder(),
+            TargetPlatform.iOS: FadeOnlyTransitionsBuilder(),
+            TargetPlatform.macOS: FadeOnlyTransitionsBuilder(),
+            TargetPlatform.windows: FadeOnlyTransitionsBuilder(),
+            TargetPlatform.linux: FadeOnlyTransitionsBuilder(),
+          },
+        ),
+      ),
       // 인증 상태에 따라 자동으로 화면 전환
       home: const AuthGate(),
       // 개발 모드로 직접 HomePage로 가려면 아래 주석 해제

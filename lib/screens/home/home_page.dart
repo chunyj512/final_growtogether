@@ -770,11 +770,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 _loadTodayDiary();
               } else {
                 // 일기가 있으면 상세 보기
-                Navigator.push(
+                AppTransitions.fade(
                   context,
-                  MaterialPageRoute(
-                    builder: (context) => DiaryDetailScreen(diaryData: _todayDiary!),
-                  ),
+                  DiaryDetailScreen(diaryData: _todayDiary!),
                 );
               }
             },

@@ -16,6 +16,10 @@ class CalendarDayItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 선택 상태에 따른 색상 명시적 설정
+    final weekColor = isSelected ? Colors.white : Palette.greyText;
+    final dateColor = isSelected ? Colors.white : Palette.black;
+    
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
       decoration: BoxDecoration(
@@ -29,7 +33,7 @@ class CalendarDayItem extends StatelessWidget {
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w500,
-              color: isSelected ? Colors.white : Palette.greyText,
+              color: weekColor,
               fontFamily: AppFonts.primaryFont,
             ),
           ),
@@ -39,7 +43,7 @@ class CalendarDayItem extends StatelessWidget {
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w500,
-              color: isSelected ? Colors.white : Palette.black,
+              color: dateColor,
               fontFamily: AppFonts.primaryFont,
             ),
           ),

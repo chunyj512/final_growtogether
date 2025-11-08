@@ -293,15 +293,12 @@ class _DiaryActivitySelectionScreenState extends State<DiaryActivitySelectionScr
                 child: ElevatedButton(
                   onPressed: _selectedActivities.isNotEmpty
                       ? () {
-                          Navigator.push(
+                          AppTransitions.fade(
                             context,
-                            SlidePageRoute(
-                              page: DiaryAdditionalInputScreen(
-                                selectedActivities: _selectedActivities
-                                    .map((i) => _activities[i])
-                                    .toList(),
-                              ),
-                              direction: SlideDirection.left,
+                            DiaryAdditionalInputScreen(
+                              selectedActivities: _selectedActivities
+                                  .map((i) => _activities[i])
+                                  .toList(),
                             ),
                           );
                         }

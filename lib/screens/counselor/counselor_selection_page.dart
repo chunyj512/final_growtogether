@@ -81,12 +81,9 @@ class CounselorSelectionPage extends StatelessWidget {
             width: double.infinity,
             child: ElevatedButton(
               onPressed: () {
-                Navigator.push(
+                AppTransitions.bottomSlide(
                   context,
-                  SlidePageRoute(
-                    page: targetPage,
-                    direction: SlideDirection.left,
-                  ),
+                  targetPage,
                 );
               },
               style: ElevatedButton.styleFrom(

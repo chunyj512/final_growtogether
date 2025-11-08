@@ -121,6 +121,15 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   color: mainColor,
                   shape: BoxShape.circle,
                 ),
+                defaultTextStyle: TextStyle(
+                  color: Colors.black87,
+                ),
+                selectedTextStyle: TextStyle(
+                  color: Colors.white,
+                ),
+                todayTextStyle: TextStyle(
+                  color: Colors.black87,
+                ),
               ),
               daysOfWeekStyle: DaysOfWeekStyle(
                 weekdayStyle: TextStyle(color: Colors.black87),

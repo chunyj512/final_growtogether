@@ -209,12 +209,9 @@ class DiaryPointConfirmScreen extends StatelessWidget {
                   child: ElevatedButton(
                         onPressed: hasEnoughPoints && !isLoading
                             ? () {
-                    Navigator.push(
+                    AppTransitions.fade(
                       context,
-                      SlidePageRoute(
-                        page: const DiaryActivitySelectionScreen(),
-                        direction: SlideDirection.left,
-                      ),
+                      const DiaryActivitySelectionScreen(),
                     );
                               }
                             : null,

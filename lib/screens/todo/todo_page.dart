@@ -291,21 +291,21 @@ class _TodoPageState extends State<TodoPage> {
                           Text(
                             _getDayOfWeek(),
                             style: TextStyle(
-                              fontSize: isSmallScreen ? 12 : 14,
+                              fontSize: 18,
                               color: Palette.greyText,
                               fontFamily: AppFonts.primaryFont,
                             ),
-                            overflow: TextOverflow.ellipsis,
+                            softWrap: true,
                           ),
                           const SizedBox(height: 2),
                           Text(
                             _getMonthYear(),
                             style: TextStyle(
-                              fontSize: isSmallScreen ? 12 : 14,
+                              fontSize: 18,
                               color: Palette.greyText,
                               fontFamily: AppFonts.primaryFont,
                             ),
-                            overflow: TextOverflow.ellipsis,
+                            softWrap: true,
                           ),
                         ],
                       ),
@@ -878,13 +878,11 @@ class _TodoPageState extends State<TodoPage> {
     
     // 설명이 있으면 바로 보기
     if (details != null && details.isNotEmpty) {
-      Navigator.push(
+      AppTransitions.scale(
         context,
-        MaterialPageRoute(
-          builder: (context) => TaskDetailPage(
-            taskTitle: title,
-            details: details,
-          ),
+        TaskDetailPage(
+          taskTitle: title,
+          details: details,
         ),
       );
       return;
@@ -930,13 +928,11 @@ class _TodoPageState extends State<TodoPage> {
       
       if (mounted) {
         Navigator.pop(context); // 로딩 다이얼로그 닫기
-        Navigator.push(
+        AppTransitions.scale(
           context,
-          MaterialPageRoute(
-            builder: (context) => TaskDetailPage(
-              taskTitle: title,
-              details: newDetails,
-            ),
+          TaskDetailPage(
+            taskTitle: title,
+            details: newDetails,
           ),
         );
       }
@@ -1134,21 +1130,20 @@ class _TodoPageState extends State<TodoPage> {
                               children: [
                                 Icon(
                                   Icons.auto_awesome,
-                                  size: isSmallScreen ? 14 : 16,
+                                  size: 20,
                                   color: Palette.mainRed,
                                 ),
-                                SizedBox(width: isSmallScreen ? 4 : 6),
+                                SizedBox(width: 8),
                                 Flexible(
                                   child: Text(
                                     '${packageNames.join(" + ")}으로 생성된 일정',
                                     style: TextStyle(
-                                      fontSize: isSmallScreen ? 10 : 12,
+                                      fontSize: 16,
                                       fontWeight: FontWeight.w600,
                                       color: Palette.mainRed,
                                       fontFamily: AppFonts.primaryFont,
                                     ),
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
+                                    softWrap: true,
                                   ),
                                 ),
                               ],
