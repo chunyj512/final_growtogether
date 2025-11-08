@@ -90,6 +90,9 @@ functions/node_modules/
 # Metadata
 .metadata
 
+# IDE/Editor specific files
+.cursorrules
+
 # GrowTogether specific
 growtogether/
 
