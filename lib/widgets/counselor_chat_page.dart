@@ -12,6 +12,7 @@ import 'package:growtogether/screens/settings/settings_screen.dart';
 import 'package:growtogether/utils/page_transitions.dart';
 import 'package:growtogether/repos/routine_repo.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
 import 'package:growtogether/theme/fonts.dart';
 
@@ -42,12 +43,112 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
   String _todoSuggestion = "";
   bool _isLoading = false;
   final RoutineRepo _routineRepo = RoutineRepo();
+  
+  // 아이 정보 캐시
+  Map<String, dynamic>? _childInfo;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadChildInfo();
+  }
 
   @override
   void dispose() {
     _controller.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  /// Firestore에서 아이 정보 로드
+  Future<void> _loadChildInfo() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
+    try {
+      final childDoc = await FirebaseFirestore.instance
+          .collection('children')
+          .doc(user.uid)
+          .get();
+      
+      if (childDoc.exists && mounted) {
+        setState(() {
+          _childInfo = childDoc.data();
+        });
+      }
+    } catch (e) {
+      print('❌ [CounselorChatPage] 아이 정보 로드 실패: $e');
+    }
+  }
+
+  /// 아이 정보를 텍스트로 포맷팅
+  String _formatChildInfo() {
+    if (_childInfo == null) return '';
+    
+    final List<String> infoParts = [];
+    
+    // 이름
+    final name = _childInfo!['name'] as String?;
+    if (name != null && name.isNotEmpty) {
+      infoParts.add('이름: $name');
+    }
+    
+    // 나이 (개월)
+    final ageMonth = _childInfo!['ageMonth'] as int?;
+    if (ageMonth != null && ageMonth > 0) {
+      final ageYear = ageMonth ~/ 12;
+      final ageMonthRemainder = ageMonth % 12;
+      if (ageYear > 0 && ageMonthRemainder > 0) {
+        infoParts.add('나이: ${ageYear}세 ${ageMonthRemainder}개월');
+      } else if (ageYear > 0) {
+        infoParts.add('나이: ${ageYear}세');
+      } else {
+        infoParts.add('나이: ${ageMonth}개월');
+      }
+    }
+    
+    // 성별
+    final gender = _childInfo!['gender'] as String?;
+    if (gender != null && gender.isNotEmpty) {
+      infoParts.add('성별: ${gender == 'male' ? '남아' : gender == 'female' ? '여아' : gender}');
+    }
+    
+    // 수면 패턴
+    final sleepPattern = _childInfo!['sleepPattern'] as String?;
+    if (sleepPattern != null && sleepPattern.isNotEmpty) {
+      final sleepPatternMap = {
+        'early': '일찍 자고 일찍 일어나는 패턴',
+        'regular': '규칙적인 수면 패턴',
+        'late': '늦게 자고 늦게 일어나는 패턴',
+      };
+      infoParts.add('수면 패턴: ${sleepPatternMap[sleepPattern] ?? sleepPattern}');
+    }
+    
+    // 관심 태그 (최대 3개만)
+    final activeTags = _childInfo!['activeTags'] as List<dynamic>?;
+    if (activeTags != null && activeTags.isNotEmpty) {
+      final tagNames = {
+        'play': '놀이',
+        'outdoor': '야외 활동',
+        'language': '언어 발달',
+        'motor': '운동 발달',
+        'social': '사회성',
+        'cognitive': '인지 발달',
+        'creative': '창의성',
+        'music': '음악',
+        'reading': '독서',
+        'sensory': '감각 발달',
+      };
+      final tagList = activeTags.take(3).map((tag) {
+        return tagNames[tag.toString()] ?? tag.toString();
+      }).join(', ');
+      if (tagList.isNotEmpty) {
+        infoParts.add('관심 분야: $tagList');
+      }
+    }
+    
+    if (infoParts.isEmpty) return '';
+    return '\n\n👶 아이 정보:\n${infoParts.join('\n')}';
   }
 
   void _scrollToBottom() {
@@ -226,8 +327,12 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
   }
 
   List<Map<String, String>> _buildMessagesForGPT(String systemPrompt) {
+    // 아이 정보를 system prompt에 추가
+    final childInfoText = _formatChildInfo();
+    final enhancedSystemPrompt = systemPrompt + childInfoText;
+    
     final messages = <Map<String, String>>[
-      {"role": "system", "content": systemPrompt},
+      {"role": "system", "content": enhancedSystemPrompt},
     ];
 
     for (final chat in _chatHistory) {
