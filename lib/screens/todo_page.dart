@@ -15,6 +15,7 @@ import 'activity_detail_modal.dart';
 import '../providers/todo_provider.dart';
 import '../repos/todo_ai_repo.dart';
 import 'task_detail_page.dart';
+import 'diary_activity_selection_screen.dart';
 
 class TodoPage extends StatefulWidget {
   const TodoPage({super.key});
@@ -135,29 +136,66 @@ class _TodoPageState extends State<TodoPage> {
         actions: [
           Padding(
             padding: const EdgeInsets.only(top: 24.0, right: 16.0),
-            child: ElevatedButton(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  FadePageRoute(page: const TodoAiPage()),
-                );
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Palette.buttonBg,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ElevatedButton(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      FadePageRoute(page: const DiaryActivitySelectionScreen()),
+                    );
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Palette.mainRed,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.book, size: 16, color: Colors.white),
+                      const SizedBox(width: 4),
+                      Text(
+                        '일기 만들기',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          fontFamily: AppFonts.primaryFont,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              ),
-              child: Text(
-                '+ 계획 추가',
-                style: TextStyle(
-                  color: Palette.mainRed,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  fontFamily: AppFonts.primaryFont,
+                const SizedBox(width: 8),
+                ElevatedButton(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      FadePageRoute(page: const TodoAiPage()),
+                    );
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Palette.buttonBg,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  ),
+                  child: Text(
+                    '+ 계획 추가',
+                    style: TextStyle(
+                      color: Palette.mainRed,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      fontFamily: AppFonts.primaryFont,
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ),
           )
         ],
