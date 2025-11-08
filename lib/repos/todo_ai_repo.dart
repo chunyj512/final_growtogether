@@ -12,6 +12,54 @@ class TodoAiRepo {
   static const String _functionsBase =
       'https://asia-northeast3-growtogether-32133.cloudfunctions.net';
 
+  // ============================================
+  // 공통 헬퍼 함수들
+  // ============================================
+
+  /// HTTP 에러 처리
+  void _handleHttpError(http.Response resp) {
+    if (resp.statusCode == 429) {
+      throw Exception('OpenAI API 할당량이 초과되었습니다. 잠시 후 다시 시도해주세요.');
+    }
+    
+    if (resp.statusCode == 401) {
+      throw Exception('API 인증에 실패했습니다. 관리자에게 문의해주세요.');
+    }
+
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      try {
+        final errorJson = jsonDecode(resp.body) as Map<String, dynamic>;
+        throw Exception('프록시 오류 ${resp.statusCode}: ${errorJson['error'] ?? resp.body}');
+      } catch (_) {
+        throw Exception('proxy ${resp.statusCode}: ${resp.body}');
+      }
+    }
+  }
+
+  /// GPT 응답에서 JSON 추출
+  Map<String, dynamic> _extractJsonFromResponse(String content) {
+    final jsonMatch = RegExp(r'\{[\s\S]*\}').firstMatch(content);
+    final jsonStr = jsonMatch != null ? jsonMatch.group(0)! : content;
+    
+    try {
+      return jsonDecode(jsonStr) as Map<String, dynamic>;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// API 호출 공통 로직
+  Future<http.Response> _callApi(String url, Map<String, dynamic> payload) async {
+    final resp = await http.post(
+      Uri.parse(url),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode(payload),
+    );
+    
+    _handleHttpError(resp);
+    return resp;
+  }
+
   /// 입력:
   /// - task: 사용자 입력 텍스트
   /// - mySchedule / partnerSchedule: List<Map> (CalendarEvent.toJson())
@@ -28,7 +76,6 @@ class TodoAiRepo {
     required List<Map<String, dynamic>> partnerSchedule,
     required String partnerFeeling,
   }) async {
-    // 1) 시스템 프롬프트
     const systemPrompt = '''
 너는 육아 일정 비서야.
 규칙:
@@ -48,7 +95,6 @@ class TodoAiRepo {
 }
 ''';
 
-    // 2) 사용자 프롬프트(일정/감정/요청 태스크를 JSON으로 전달)
     final userPayload = jsonEncode({
       'task': task,
       'mySchedule': mySchedule,
@@ -57,7 +103,6 @@ class TodoAiRepo {
       'partnerFeeling': partnerFeeling,
     });
 
-    // 3) Chat Completions 페이로드
     final payload = {
       'model': 'gpt-4o-mini',
       'messages': [
@@ -66,57 +111,16 @@ class TodoAiRepo {
       ],
     };
 
-    // 4) 프록시 호출
-    final resp = await http.post(
-      Uri.parse('$_base/openai/chat'),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode(payload),
-    );
-
-    if (resp.statusCode == 429) {
-      throw Exception('OpenAI API 할당량이 초과되었습니다. 잠시 후 다시 시도해주세요.');
-    }
-    
-    if (resp.statusCode == 401) {
-      throw Exception('API 인증에 실패했습니다. 관리자에게 문의해주세요.');
-    }
-
-    if (resp.statusCode < 200 || resp.statusCode >= 300) {
-      // 에러 응답 파싱 시도
-      try {
-        final errorJson = jsonDecode(resp.body) as Map<String, dynamic>;
-        throw Exception('프록시 오류 ${resp.statusCode}: ${errorJson['error'] ?? resp.body}');
-      } catch (_) {
-        throw Exception('proxy ${resp.statusCode}: ${resp.body}');
-      }
-    }
-
-    // 5) 응답 파싱
+    final resp = await _callApi('$_base/openai/chat', payload);
     final body = jsonDecode(resp.body) as Map<String, dynamic>;
     final content = body['choices']?[0]?['message']?['content']?.toString() ?? '{}';
 
-    // 모델이 코드블록/텍스트를 섞어줄 수 있어 안전 파싱
-    final jsonMatch = RegExp(r'\{[\s\S]*\}').firstMatch(content);
-    final jsonStr = jsonMatch != null ? jsonMatch.group(0)! : content;
-
-    try {
-      final parsed = jsonDecode(jsonStr) as Map<String, dynamic>;
-      final assignedTo = (parsed['assignedTo'] ?? 'me').toString();
-      final time = (parsed['time'] ?? '08:00').toString();
-      final reason = (parsed['reason'] ?? '기본 추천').toString();
-      return {
-        'assignedTo': assignedTo,
-        'time': time,
-        'reason': reason,
-      };
-    } catch (_) {
-      // 파싱 실패 시 기본값
-      return {
-        'assignedTo': 'me',
-        'time': '08:00',
-        'reason': '기본 추천',
-      };
-    }
+    final parsed = _extractJsonFromResponse(content);
+    return {
+      'assignedTo': (parsed['assignedTo'] ?? 'me').toString(),
+      'time': (parsed['time'] ?? '08:00').toString(),
+      'reason': (parsed['reason'] ?? '기본 추천').toString(),
+    };
   }
 
   /// 계획에 대한 상세 설명 생성 (GPT)
@@ -137,7 +141,6 @@ class TodoAiRepo {
   }) async {
     print('🔗 [explainTaskDetailed] 호출 시작: task=$task');
     
-    // 시스템 프롬프트
     const systemPrompt = '''
 너는 육아 전문가야. 부모가 입력한 계획에 대해 상세하고 실용적인 가이드를 제공해줘.
 
@@ -160,10 +163,8 @@ class TodoAiRepo {
 - 발달 포인트와 기록 포인트는 불릿 형식 (·)
 ''';
 
-    // 사용자 프롬프트
     final userPrompt = '다음 계획에 대해 상세 가이드를 작성해줘: $task';
 
-    // Chat Completions 페이로드
     final payload = {
       'model': 'gpt-4o-mini',
       'messages': [
@@ -172,74 +173,28 @@ class TodoAiRepo {
       ],
     };
 
-    // 로컬 개발 환경에서는 Firebase Functions 직접 URL 사용
     final apiUrl = '$_functionsBase/openaiChat';
     print('📤 [explainTaskDetailed] API 호출: $apiUrl');
 
     try {
-      // Firebase Functions 직접 호출
-      final resp = await http.post(
-        Uri.parse(apiUrl),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode(payload),
-      );
-
-      print('📊 [explainTaskDetailed] 응답 상태: ${resp.statusCode}');
-      print('📄 [explainTaskDetailed] 응답 본문: ${resp.body.substring(0, resp.body.length > 500 ? 500 : resp.body.length)}');
-
-      if (resp.statusCode == 429) {
-        throw Exception('OpenAI API 할당량이 초과되었습니다. 잠시 후 다시 시도해주세요.');
-      }
-      
-      if (resp.statusCode == 401) {
-        throw Exception('API 인증에 실패했습니다. 관리자에게 문의해주세요.');
-      }
-
-      if (resp.statusCode < 200 || resp.statusCode >= 300) {
-        try {
-          final errorJson = jsonDecode(resp.body) as Map<String, dynamic>;
-          throw Exception('프록시 오류 ${resp.statusCode}: ${errorJson['error'] ?? resp.body}');
-        } catch (_) {
-          throw Exception('proxy ${resp.statusCode}: ${resp.body}');
-        }
-      }
-
-      // 응답 파싱
+      final resp = await _callApi(apiUrl, payload);
       final body = jsonDecode(resp.body) as Map<String, dynamic>;
       final content = body['choices']?[0]?['message']?['content']?.toString() ?? '{}';
 
       print('📝 [explainTaskDetailed] GPT 응답 내용: ${content.substring(0, content.length > 200 ? 200 : content.length)}...');
 
-      // JSON 추출
-      final jsonMatch = RegExp(r'\{[\s\S]*\}').firstMatch(content);
-      final jsonStr = jsonMatch != null ? jsonMatch.group(0)! : content;
-
-      try {
-        final parsed = jsonDecode(jsonStr) as Map<String, dynamic>;
-        print('✅ [explainTaskDetailed] 파싱 성공');
-        return {
-          'category': parsed['category']?.toString() ?? '일상',
-          'purpose': parsed['purpose']?.toString() ?? '',
-          'materials': parsed['materials']?.toString() ?? '',
-          'method': parsed['method']?.toString() ?? '',
-          'conversationExamples': parsed['conversationExamples']?.toString() ?? '',
-          'developmentPoints': parsed['developmentPoints']?.toString() ?? '',
-          'recordPoints': parsed['recordPoints']?.toString() ?? '',
-        };
-      } catch (e) {
-        print('⚠️ [explainTaskDetailed] JSON 파싱 실패: $e');
-        print('📄 파싱 시도한 내용: $jsonStr');
-        // 파싱 실패 시 기본값
-        return {
-          'category': '일상',
-          'purpose': '계획을 통해 아이와 함께 의미있는 시간을 보내요.',
-          'materials': '',
-          'method': '',
-          'conversationExamples': '',
-          'developmentPoints': '',
-          'recordPoints': '',
-        };
-      }
+      final parsed = _extractJsonFromResponse(content);
+      print('✅ [explainTaskDetailed] 파싱 성공');
+      
+      return {
+        'category': parsed['category']?.toString() ?? '일상',
+        'purpose': parsed['purpose']?.toString() ?? '계획을 통해 아이와 함께 의미있는 시간을 보내요.',
+        'materials': parsed['materials']?.toString() ?? '',
+        'method': parsed['method']?.toString() ?? '',
+        'conversationExamples': parsed['conversationExamples']?.toString() ?? '',
+        'developmentPoints': parsed['developmentPoints']?.toString() ?? '',
+        'recordPoints': parsed['recordPoints']?.toString() ?? '',
+      };
     } catch (e) {
       print('❌ [explainTaskDetailed] 에러 발생: $e');
       rethrow;
@@ -256,7 +211,6 @@ class TodoAiRepo {
   Future<String> explainTask({
     required String task,
   }) async {
-    // 시스템 프롬프트
     const systemPrompt = '''
 너는 육아 도우미야. 부모가 입력한 계획에 대해 친절하고 실용적인 설명을 제공해줘.
 - 계획의 목적과 중요성을 설명해줘
@@ -266,10 +220,8 @@ class TodoAiRepo {
 - 2-3문장 정도로 간결하게 작성해줘
 ''';
 
-    // 사용자 프롬프트
     final userPrompt = '다음 계획에 대해 설명해줘: $task';
 
-    // Chat Completions 페이로드
     final payload = {
       'model': 'gpt-4o-mini',
       'messages': [
@@ -278,36 +230,10 @@ class TodoAiRepo {
       ],
     };
 
-    // 프록시 호출
-    final resp = await http.post(
-      Uri.parse('$_base/openai/chat'),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode(payload),
-    );
-
-    if (resp.statusCode == 429) {
-      throw Exception('OpenAI API 할당량이 초과되었습니다. 잠시 후 다시 시도해주세요.');
-    }
-    
-    if (resp.statusCode == 401) {
-      throw Exception('API 인증에 실패했습니다. 관리자에게 문의해주세요.');
-    }
-
-    if (resp.statusCode < 200 || resp.statusCode >= 300) {
-      try {
-        final errorJson = jsonDecode(resp.body) as Map<String, dynamic>;
-        throw Exception('프록시 오류 ${resp.statusCode}: ${errorJson['error'] ?? resp.body}');
-      } catch (_) {
-        throw Exception('proxy ${resp.statusCode}: ${resp.body}');
-      }
-    }
-
-    // 응답 파싱
+    final resp = await _callApi('$_base/openai/chat', payload);
     final body = jsonDecode(resp.body) as Map<String, dynamic>;
-    final content = body['choices']?[0]?['message']?['content']?.toString() ?? 
+    return body['choices']?[0]?['message']?['content']?.toString() ?? 
         '계획에 대한 설명을 생성할 수 없습니다.';
-    
-    return content;
   }
 
   /// AI 루틴 추천 (recommendRoutine Function 호출)
@@ -328,34 +254,10 @@ class TodoAiRepo {
     print('   childId: $childId, date: $date');
 
     try {
-      final resp = await http.post(
-        Uri.parse('$_functionsBase/recommendRoutine'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'childId': childId,
-          'date': date,
-        }),
+      final resp = await _callApi(
+        '$_functionsBase/recommendRoutine',
+        {'childId': childId, 'date': date},
       );
-
-      print('📊 [recommendRoutine] 응답 상태: ${resp.statusCode}');
-      print('📄 [recommendRoutine] 응답 본문: ${resp.body}');
-
-      if (resp.statusCode == 429) {
-        throw Exception('OpenAI API 할당량이 초과되었습니다. 잠시 후 다시 시도해주세요.');
-      }
-      
-      if (resp.statusCode == 401) {
-        throw Exception('API 인증에 실패했습니다. 관리자에게 문의해주세요.');
-      }
-
-      if (resp.statusCode < 200 || resp.statusCode >= 300) {
-        try {
-          final errorJson = jsonDecode(resp.body) as Map<String, dynamic>;
-          throw Exception('Functions 오류 ${resp.statusCode}: ${errorJson['error'] ?? resp.body}');
-        } catch (_) {
-          throw Exception('Functions ${resp.statusCode}: ${resp.body}');
-        }
-      }
 
       final body = jsonDecode(resp.body) as Map<String, dynamic>;
       print('✅ [recommendRoutine] 성공: recId=${body['recId']}, items=${body['items']?.length ?? 0}개');
