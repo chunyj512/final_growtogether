@@ -105,6 +105,31 @@ class TodoProvider with ChangeNotifier {
     }
   }
 
+  /// 루틴을 일정으로 동기화
+  Future<void> syncRoutinesToEvents({
+    required String uid,
+    required String date,
+  }) async {
+    if (_routineItems.isEmpty) return;
+    
+    try {
+      // 루틴 아이템을 원본 형식으로 변환
+      final items = _routineItems.map((item) => {
+        'time': item['time'],
+        'activity': item['title'],
+        'tip': item['content'],
+      }).toList();
+      
+      await _routineRepo.syncRoutinesToEvents(
+        uid: uid,
+        items: items,
+        date: date,
+      );
+    } catch (e) {
+      print('❌ [TodoProvider] 루틴 일정 동기화 실패: $e');
+    }
+  }
+
   /// 루틴 아이템 완료 상태 토글
   void toggleRoutineItemDone(int index) {
     if (index >= 0 && index < _routineItems.length) {

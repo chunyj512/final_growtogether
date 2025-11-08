@@ -1,13 +1,22 @@
 import 'package:flutter/material.dart';
 import 'dart:math' as math;
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:provider/provider.dart';
+import 'package:intl/intl.dart';
 import '../../theme/palette.dart';
 import '../../theme/fonts.dart';
 import '../../utils/page_transitions.dart';
 import '../todo/todo_page.dart';
+import '../todo/todo_ai_page.dart';
 import '../calendar/calendar_screen.dart';
 import '../settings/settings_screen.dart';
 import '../diary/diary_point_confirm_screen.dart';
+import '../diary/diary_detail_screen.dart';
 import '../counselor/counselor_selection_page.dart';
+import '../../repos/event_repo.dart';
+import '../../models/calendar_event.dart';
+import '../../providers/todo_provider.dart';
+import '../../repos/diary_repo.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -18,7 +27,195 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   int _currentIndex = 2;
-  final double _progress = 0.7; // 70% 진행률
+  double _progress = 0.0; // 동적 진행률
+  final EventRepo _eventRepo = EventRepo();
+  final DiaryRepo _diaryRepo = DiaryRepo();
+  List<CalendarEvent> _todayEvents = [];
+  bool _isLoadingEvents = true;
+  bool _isLoadingRoutine = true;
+  bool _isLoadingDiary = true;
+  String _currentRoutineTip = ''; // 현재 시간대 루틴 설명
+  Map<String, dynamic>? _todayDiary; // 오늘의 일기
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTodayEvents();
+    _loadTodayRoutine();
+    _loadTodayDiary();
+  }
+
+  Future<void> _loadTodayRoutine() async {
+    setState(() {
+      _isLoadingRoutine = true;
+    });
+
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        setState(() {
+          _isLoadingRoutine = false;
+        });
+        return;
+      }
+
+      // TODO: 실제 childId를 가져와야 함 (현재는 테스트용)
+      const childId = 'test_child';
+      final date = DateFormat('yyyy-MM-dd').format(DateTime.now());
+      
+      final todoProvider = Provider.of<TodoProvider>(context, listen: false);
+      await todoProvider.loadRoutineRecommendation(
+        childId: childId,
+        date: date,
+      );
+
+      // 루틴이 있으면 일정으로 동기화
+      final routineItems = todoProvider.routineItems;
+      if (routineItems.isNotEmpty) {
+        // 루틴을 일정으로 동기화
+        await todoProvider.syncRoutinesToEvents(
+          uid: user.uid,
+          date: date,
+        );
+        // 일정 새로고침
+        _loadTodayEvents();
+
+        // 루틴 진행률 계산
+        final completedCount = routineItems.where((item) => item['done'] == true).length;
+        final totalCount = routineItems.length;
+        _progress = totalCount > 0 ? completedCount / totalCount : 0.0;
+
+        // 현재 시간에 해당하는 루틴 찾기
+        final now = DateTime.now();
+        final currentHour = now.hour;
+        final currentMinute = now.minute;
+        
+        Map<String, dynamic>? currentRoutine;
+        int minTimeDiff = 999999; // 최소 시간 차이
+        
+        for (var item in routineItems) {
+          final timeStr = (item['time'] ?? '').toString();
+          if (timeStr.isEmpty) continue;
+          
+          // 시간 파싱 (예: "09:30", "9:30", "09시 30분" 등)
+          final timeMatch = RegExp(r'(\d{1,2})[:시](\d{1,2})?').firstMatch(timeStr);
+          if (timeMatch != null) {
+            final hour = int.tryParse(timeMatch.group(1) ?? '') ?? 0;
+            final minute = int.tryParse(timeMatch.group(2) ?? '') ?? 0;
+            
+            // 현재 시간과의 차이 계산 (분 단위)
+            final routineTime = hour * 60 + minute;
+            final currentTime = currentHour * 60 + currentMinute;
+            int timeDiff = (routineTime - currentTime).abs();
+            
+            // 현재 시간 이후의 루틴 중 가장 가까운 것 찾기
+            if (routineTime >= currentTime && timeDiff < minTimeDiff) {
+              minTimeDiff = timeDiff;
+              currentRoutine = item;
+            }
+          }
+        }
+        
+        // 현재 시간에 해당하는 루틴이 없으면 가장 가까운 다음 루틴 찾기
+        if (currentRoutine == null) {
+          for (var item in routineItems) {
+            final timeStr = (item['time'] ?? '').toString();
+            if (timeStr.isEmpty) continue;
+            
+            final timeMatch = RegExp(r'(\d{1,2})[:시](\d{1,2})?').firstMatch(timeStr);
+            if (timeMatch != null) {
+              final hour = int.tryParse(timeMatch.group(1) ?? '') ?? 0;
+              final minute = int.tryParse(timeMatch.group(2) ?? '') ?? 0;
+              
+              final routineTime = hour * 60 + minute;
+              final currentTime = currentHour * 60 + currentMinute;
+              int timeDiff = (routineTime - currentTime).abs();
+              
+              if (timeDiff < minTimeDiff) {
+                minTimeDiff = timeDiff;
+                currentRoutine = item;
+              }
+            }
+          }
+        }
+        
+        if (currentRoutine != null) {
+          _currentRoutineTip = (currentRoutine['content'] ?? currentRoutine['title'] ?? '').toString();
+        } else {
+          _currentRoutineTip = '오늘의 루틴을 확인해보세요';
+        }
+      } else {
+        _progress = 0.0;
+        _currentRoutineTip = '오늘의 루틴을 생성해보세요';
+      }
+    } catch (e) {
+      print('❌ [HomePage] 루틴 로드 실패: $e');
+      _progress = 0.0;
+      _currentRoutineTip = '오늘의 루틴을 확인해보세요';
+    } finally {
+      setState(() {
+        _isLoadingRoutine = false;
+      });
+    }
+  }
+
+  Future<void> _loadTodayDiary() async {
+    setState(() {
+      _isLoadingDiary = true;
+    });
+
+    try {
+      final date = DateFormat('yyyy-MM-dd').format(DateTime.now());
+      final diary = await _diaryRepo.getDiary(date);
+      setState(() {
+        _todayDiary = diary;
+        _isLoadingDiary = false;
+      });
+    } catch (e) {
+      print('❌ [HomePage] 일기 로드 실패: $e');
+      setState(() {
+        _todayDiary = null;
+        _isLoadingDiary = false;
+      });
+    }
+  }
+
+  String _getDiaryPreview(String content) {
+    if (content.isEmpty) return '';
+    
+    // 첫 문장만 추출 (마침표, 느낌표, 물음표로 구분)
+    final sentences = RegExp(r'[^.!?]+[.!?]+').allMatches(content);
+    if (sentences.isNotEmpty) {
+      return sentences.first.group(0)?.trim() ?? content.substring(0, content.length > 50 ? 50 : content.length);
+    }
+    
+    // 문장 구분자가 없으면 50자까지만
+    return content.length > 50 ? '${content.substring(0, 50)}...' : content;
+  }
+
+  Future<void> _loadTodayEvents() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      setState(() {
+        _isLoadingEvents = false;
+      });
+      return;
+    }
+
+    try {
+      final today = DateTime.now();
+      final events = await _eventRepo.dayEvents(user.uid, today);
+      setState(() {
+        _todayEvents = events;
+        _isLoadingEvents = false;
+      });
+    } catch (e) {
+      print('❌ [HomePage] 오늘의 일정 로드 실패: $e');
+      setState(() {
+        _isLoadingEvents = false;
+      });
+    }
+  }
 
   void _onItemTapped(int index) {
     if (index == _currentIndex) return; // 같은 탭이면 무시
@@ -88,23 +285,47 @@ class _HomePageState extends State<HomePage> {
           BottomNavigationBarItem(icon: Icon(Icons.person), label: ''),
         ],
       ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildHeaderSection(),
-              const SizedBox(height: 24),
-              _buildProgressRing(),
-              const SizedBox(height: 16),
-              _buildRecommendationBanner(),
-              const SizedBox(height: 24),
-              _buildContentCards(),
-              const SizedBox(height: 32),
-            ],
-          ),
-        ),
+      body: Consumer<TodoProvider>(
+        builder: (context, todoProvider, child) {
+          // TodoProvider가 변경될 때마다 루틴 진행률 재계산
+          final routineItems = todoProvider.routineItems;
+          double currentProgress = _progress;
+          if (routineItems.isNotEmpty) {
+            final completedCount = routineItems.where((item) => item['done'] == true).length;
+            final totalCount = routineItems.length;
+            currentProgress = totalCount > 0 ? completedCount / totalCount : 0.0;
+          }
+          
+          // 진행률이 변경되었으면 상태 업데이트
+          if ((_progress - currentProgress).abs() > 0.01) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) {
+                setState(() {
+                  _progress = currentProgress;
+                });
+              }
+            });
+          }
+          
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildHeaderSection(),
+                  const SizedBox(height: 24),
+                  _buildProgressRing(),
+                  const SizedBox(height: 16),
+                  _buildRecommendationBanner(),
+                  const SizedBox(height: 24),
+                  _buildContentCards(),
+                  const SizedBox(height: 32),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -206,6 +427,36 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildRecommendationBanner() {
+    if (_isLoadingRoutine) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFF8E1),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.wb_sunny,
+              color: Color(0xFFFFC107),
+              size: 20,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '루틴을 불러오는 중...',
+                style: TextStyle(
+                  fontFamily: AppFonts.primaryFont,
+                  fontSize: 14,
+                  color: Palette.black,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
@@ -222,7 +473,9 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              '오늘은 햇살이 좋아요 ☀️ 15분 산책을 추천해요',
+              _currentRoutineTip.isNotEmpty 
+                  ? _currentRoutineTip
+                  : '오늘의 루틴을 확인해보세요',
               style: TextStyle(
                 fontFamily: AppFonts.primaryFont,
                 fontSize: 14,
@@ -277,46 +530,103 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
           const SizedBox(height: 12),
-          _buildScheduleItem('07:00', '기상', false),
-          const SizedBox(height: 8),
-          _buildScheduleItem('09:30', '산책', true),
-          const SizedBox(height: 8),
-          _buildScheduleItem('12:00', '점심', false),
-          const SizedBox(height: 8),
-          _buildScheduleItem('15:00', '낮잠', false),
+          if (_isLoadingEvents)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: CircularProgressIndicator(
+                  color: Palette.mainRed,
+                  strokeWidth: 2,
+                ),
+              ),
+            )
+          else if (_todayEvents.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                '오늘 일정이 없어요',
+                style: TextStyle(
+                  fontFamily: AppFonts.primaryFont,
+                  fontSize: 12,
+                  color: Palette.greyText,
+                ),
+              ),
+            )
+          else
+            ...(_todayEvents.take(4).map((event) {
+              final timeStr = '${event.start.hour.toString().padLeft(2, '0')}:${event.start.minute.toString().padLeft(2, '0')}';
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: _buildScheduleItem(timeStr, event.title, false),
+              );
+            }).toList()),
           const SizedBox(height: 12),
           GestureDetector(
-            onTap: () {
-              Navigator.push(
-                context,
-                SlidePageRoute(
-                  page: const CalendarScreen(),
-                  direction: SlideDirection.left,
-                ),
-              );
+            onTap: () async {
+              final todoProvider = Provider.of<TodoProvider>(context, listen: false);
+              final hasRoutine = todoProvider.routineItems.isNotEmpty;
+              
+              if (_todayEvents.isEmpty && !hasRoutine) {
+                // 일정도 없고 루틴도 없으면 TodoPage로 이동
+                Navigator.pushReplacement(
+                  context,
+                  SlidePageRoute(
+                    page: const TodoPage(),
+                    direction: SlideDirection.left,
+                  ),
+                );
+              } else if (_todayEvents.isEmpty) {
+                // 일정이 없으면 생성하러 가기
+                await Navigator.push(
+                  context,
+                  SlidePageRoute(
+                    page: const TodoAiPage(),
+                    direction: SlideDirection.left,
+                  ),
+                );
+                // 돌아왔을 때 일정 새로고침
+                _loadTodayEvents();
+              } else {
+                // 일정이 있으면 보러 가기
+                await Navigator.push(
+                  context,
+                  SlidePageRoute(
+                    page: const CalendarScreen(),
+                    direction: SlideDirection.left,
+                  ),
+                );
+              }
+              // 루틴도 새로고침
+              _loadTodayRoutine();
             },
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
               decoration: BoxDecoration(
-                color: const Color(0xFFE3F2FD),
+                color: _todayEvents.isEmpty 
+                    ? Palette.mainRed 
+                    : const Color(0xFFE3F2FD),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    '전체 보기',
+                    _todayEvents.isEmpty ? '생성하러 가기' : '보러 가기',
                     style: TextStyle(
                       fontFamily: AppFonts.primaryFont,
                       fontSize: 12,
-                      color: const Color(0xFF1976D2),
+                      color: _todayEvents.isEmpty 
+                          ? Colors.white 
+                          : const Color(0xFF1976D2),
                     ),
                   ),
                   const SizedBox(width: 4),
-                  const Icon(
+                  Icon(
                     Icons.arrow_forward,
                     size: 14,
-                    color: Color(0xFF1976D2),
+                    color: _todayEvents.isEmpty 
+                        ? Colors.white 
+                        : const Color(0xFF1976D2),
                   ),
                 ],
               ),
@@ -394,22 +704,58 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
           const SizedBox(height: 12),
-          Text(
-            '오늘은 낮잠을 1.5h 자며\n안정적인 하루를 보냈어요.\n저녁엔 짧은 독서 1권 추천 📖',
-            style: TextStyle(
-              fontFamily: AppFonts.primaryFont,
-              fontSize: 12,
-              color: Palette.black,
-              height: 1.5,
+          if (_isLoadingDiary)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: CircularProgressIndicator(
+                  color: Palette.mainRed,
+                  strokeWidth: 2,
+                ),
+              ),
+            )
+          else if (_todayDiary == null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                '오늘의 일기를 작성해보세요',
+                style: TextStyle(
+                  fontFamily: AppFonts.primaryFont,
+                  fontSize: 12,
+                  color: Palette.greyText,
+                ),
+              ),
+            )
+          else
+            Text(
+              _getDiaryPreview(_todayDiary!['content'] ?? ''),
+              style: TextStyle(
+                fontFamily: AppFonts.primaryFont,
+                fontSize: 12,
+                color: Palette.black,
+                height: 1.5,
+              ),
             ),
-          ),
           const SizedBox(height: 12),
           GestureDetector(
-            onTap: () {
-              Navigator.push(
-                context,
-                FadePageRoute(page: const DiaryPointConfirmScreen()),
-              );
+            onTap: () async {
+              if (_todayDiary == null) {
+                // 일기가 없으면 만들러 가기
+                await Navigator.push(
+                  context,
+                  FadePageRoute(page: const DiaryPointConfirmScreen()),
+                );
+                // 돌아왔을 때 일기 새로고침
+                _loadTodayDiary();
+              } else {
+                // 일기가 있으면 상세 보기
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => DiaryDetailScreen(diaryData: _todayDiary!),
+                  ),
+                );
+              }
             },
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
@@ -418,7 +764,7 @@ class _HomePageState extends State<HomePage> {
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
-                '만들러 가기',
+                _todayDiary == null ? '만들러 가기' : '보러 가기',
                 style: TextStyle(
                   fontFamily: AppFonts.primaryFont,
                   fontSize: 12,
