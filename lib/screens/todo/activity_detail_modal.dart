@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import '../theme/palette.dart';
-import '../theme/fonts.dart';
-import '../providers/todo_provider.dart';
+import '../../theme/palette.dart';
+import '../../theme/fonts.dart';
+import '../../providers/todo_provider.dart';
 
 /// 패키지 일정의 상세 설명을 보여주고 수정할 수 있는 모달
 class ActivityDetailModal extends StatefulWidget {

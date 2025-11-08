@@ -17,17 +17,17 @@ import 'providers/todo_provider.dart';
 import 'providers/calendar_provider.dart';
 
 // Screens
-import 'screens/home_page.dart';
-import 'screens/todo_page.dart';
-import 'screens/todo_ai_page.dart';
-import 'screens/counselor_selection_page.dart';
-import 'screens/calendar_screen.dart';
-import 'screens/connect_partner_screen.dart';
-import 'screens/connect_complete_screen.dart';
-import 'screens/login_screen.dart';
-import 'screens/start_screen.dart';
-import 'screens/signup_screen.dart';
-import 'screens/settings_screen.dart';
+import 'screens/home/home_page.dart';
+import 'screens/todo/todo_page.dart';
+import 'screens/todo/todo_ai_page.dart';
+import 'screens/counselor/counselor_selection_page.dart';
+import 'screens/calendar/calendar_screen.dart';
+import 'screens/partner/connect_partner_screen.dart';
+import 'screens/partner/connect_complete_screen.dart';
+import 'screens/auth/login_screen.dart';
+import 'screens/auth/start_screen.dart';
+import 'screens/auth/signup_screen.dart';
+import 'screens/settings/settings_screen.dart';
 
 // Widgets
 import 'widgets/auth_gate.dart';

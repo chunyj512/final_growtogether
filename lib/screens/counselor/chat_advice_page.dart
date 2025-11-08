@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import '../theme/palette.dart';
-import '../theme/fonts.dart';
-import '../widgets/bottom_navi_bar.dart';
+import '../../theme/palette.dart';
+import '../../theme/fonts.dart';
+import '../../widgets/bottom_navi_bar.dart';
 
 class ChatAdvicePage extends StatefulWidget {
   const ChatAdvicePage({super.key});

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import '../theme/palette.dart';
-import '../theme/fonts.dart';
-import '../repos/diary_repo.dart';
+import '../../theme/palette.dart';
+import '../../theme/fonts.dart';
+import '../../repos/diary_repo.dart';
 
 class DiaryPreviewScreen extends StatefulWidget {
   final List<Map<String, dynamic>> selectedActivities;

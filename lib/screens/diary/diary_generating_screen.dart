@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
 import 'package:intl/intl.dart';
-import '../theme/palette.dart';
-import '../theme/fonts.dart';
-import '../utils/page_transitions.dart';
-import '../repos/diary_repo.dart';
+import '../../theme/palette.dart';
+import '../../theme/fonts.dart';
+import '../../utils/page_transitions.dart';
+import '../../repos/diary_repo.dart';
 import 'diary_preview_screen.dart';
 
 class DiaryGeneratingScreen extends StatefulWidget {

@@ -76,3 +76,9 @@ node_modules/
 
 # GrowTogether specific
 growtogether/
+
+# Documentation files (설명용 문서)
+PACKAGE_INTEGRATION_GUIDE.md
+GPT_ROUTINE_RECOMMENDATION_GUIDE.md
+FIREBASE_SECRETS.md
+FUNCTIONS_SETUP.md

@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'dart:math' as math;
-import '../theme/palette.dart';
-import '../theme/fonts.dart';
-import '../utils/page_transitions.dart';
-import 'todo_page.dart';
-import 'calendar_screen.dart';
-import 'settings_screen.dart';
-import 'diary_point_confirm_screen.dart';
-import 'counselor_selection_page.dart';
+import '../../theme/palette.dart';
+import '../../theme/fonts.dart';
+import '../../utils/page_transitions.dart';
+import '../todo/todo_page.dart';
+import '../calendar/calendar_screen.dart';
+import '../settings/settings_screen.dart';
+import '../diary/diary_point_confirm_screen.dart';
+import '../counselor/counselor_selection_page.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});

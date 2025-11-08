@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../theme/palette.dart';
-import '../theme/fonts.dart';
-import '../utils/page_transitions.dart';
-import 'home_page.dart';
-import 'calendar_screen.dart';
+import '../../theme/palette.dart';
+import '../../theme/fonts.dart';
+import '../../utils/page_transitions.dart';
+import '../home/home_page.dart';
+import '../calendar/calendar_screen.dart';
 import 'todo_page.dart';
-import 'settings_screen.dart';
-import '../repos/todo_ai_repo.dart';
-import '../providers/todo_provider.dart';
-import '../providers/calendar_provider.dart';
+import '../settings/settings_screen.dart';
+import '../../repos/todo_ai_repo.dart';
+import '../../providers/todo_provider.dart';
+import '../../providers/calendar_provider.dart';
 import 'task_detail_page.dart';
 
 class TodoAiPage extends StatefulWidget {

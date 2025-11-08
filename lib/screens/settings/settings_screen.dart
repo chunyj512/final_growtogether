@@ -3,17 +3,17 @@ import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:intl/intl.dart';
-import '../theme/palette.dart';
-import '../theme/fonts.dart';
-import '../utils/page_transitions.dart';
-import '../services/auth_service.dart';
-import 'package_selection_screen.dart';
-import '../data/package_data.dart';
-import 'home_page.dart';
-import 'calendar_screen.dart';
-import 'todo_page.dart';
-import 'counselor_selection_page.dart';
-import 'connect_partner_screen.dart';
+import '../../theme/palette.dart';
+import '../../theme/fonts.dart';
+import '../../utils/page_transitions.dart';
+import '../../services/auth_service.dart';
+import '../package/package_selection_screen.dart';
+import '../../data/package_data.dart';
+import '../home/home_page.dart';
+import '../calendar/calendar_screen.dart';
+import '../todo/todo_page.dart';
+import '../counselor/counselor_selection_page.dart';
+import '../partner/connect_partner_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});

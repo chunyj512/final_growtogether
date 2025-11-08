@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import '../theme/palette.dart';
-import '../utils/page_transitions.dart';
-import 'home_page.dart';
-import 'calendar_screen.dart';
-import 'todo_page.dart';
-import 'settings_screen.dart';
+import '../../theme/palette.dart';
+import '../../utils/page_transitions.dart';
+import '../home/home_page.dart';
+import '../calendar/calendar_screen.dart';
+import '../todo/todo_page.dart';
+import '../settings/settings_screen.dart';
 import 'counselor_1_page.dart';
 import 'counselor_2_page.dart';
 import 'counselor_3_page.dart';

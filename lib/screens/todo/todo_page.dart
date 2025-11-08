@@ -1,21 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
-import '../theme/palette.dart';
-import '../theme/fonts.dart';
-import '../utils/page_transitions.dart';
+import '../../theme/palette.dart';
+import '../../theme/fonts.dart';
+import '../../utils/page_transitions.dart';
 import 'todo_ai_page.dart';
-import 'home_page.dart';
-import 'calendar_screen.dart';
-import 'settings_screen.dart';
-import 'counselor_selection_page.dart';
-import '../widgets/calendar_day_item.dart';
-import '../widgets/todo_completion_popup.dart';
+import '../home/home_page.dart';
+import '../calendar/calendar_screen.dart';
+import '../settings/settings_screen.dart';
+import '../counselor/counselor_selection_page.dart';
+import '../../widgets/calendar_day_item.dart';
+import '../../widgets/todo_completion_popup.dart';
 import 'activity_detail_modal.dart';
-import '../providers/todo_provider.dart';
-import '../repos/todo_ai_repo.dart';
+import '../../providers/todo_provider.dart';
+import '../../repos/todo_ai_repo.dart';
 import 'task_detail_page.dart';
-import 'diary_activity_selection_screen.dart';
+import '../diary/diary_activity_selection_screen.dart';
 
 class TodoPage extends StatefulWidget {
   const TodoPage({super.key});

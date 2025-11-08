@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import '../data/package_data.dart';
-import '../theme/palette.dart';
-import '../theme/fonts.dart';
+import '../../data/package_data.dart';
+import '../../theme/palette.dart';
+import '../../theme/fonts.dart';
 
 class PackageDetailModal extends StatelessWidget {
   final String packageName;

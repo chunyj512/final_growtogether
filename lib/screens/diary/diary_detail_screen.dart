@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import '../theme/palette.dart';
-import '../theme/fonts.dart';
+import '../../theme/palette.dart';
+import '../../theme/fonts.dart';
 
 /// 저장된 일기 상세 보기 화면
 class DiaryDetailScreen extends StatelessWidget {

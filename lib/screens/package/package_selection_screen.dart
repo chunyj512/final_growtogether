@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import '../data/package_data.dart';
-import '../theme/palette.dart';
-import '../theme/fonts.dart';
+import '../../data/package_data.dart';
+import '../../theme/palette.dart';
+import '../../theme/fonts.dart';
 import 'package_detail_modal.dart';
 
 class PackageSelectionScreen extends StatefulWidget {

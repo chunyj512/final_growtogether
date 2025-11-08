@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import '../theme/palette.dart';
-import '../theme/fonts.dart';
-import '../utils/page_transitions.dart';
+import '../../theme/palette.dart';
+import '../../theme/fonts.dart';
+import '../../utils/page_transitions.dart';
 import 'diary_activity_selection_screen.dart';
 
 class DiaryPointConfirmScreen extends StatelessWidget {

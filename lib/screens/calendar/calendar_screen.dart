@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:table_calendar/table_calendar.dart';
 import 'package:intl/intl.dart';
-import 'package:growtogether/screens/todo_page.dart';
-import 'package:growtogether/screens/home_page.dart';
-import 'package:growtogether/screens/settings_screen.dart';
-import 'package:growtogether/screens/diary_point_confirm_screen.dart';
-import 'package:growtogether/screens/counselor_selection_page.dart';
-import 'package:growtogether/screens/diary_detail_screen.dart';
+import 'package:growtogether/screens/todo/todo_page.dart';
+import 'package:growtogether/screens/home/home_page.dart';
+import 'package:growtogether/screens/settings/settings_screen.dart';
+import 'package:growtogether/screens/diary/diary_point_confirm_screen.dart';
+import 'package:growtogether/screens/counselor/counselor_selection_page.dart';
+import 'package:growtogether/screens/diary/diary_detail_screen.dart';
 import 'package:growtogether/repos/diary_repo.dart';
 import 'package:growtogether/utils/page_transitions.dart';
 

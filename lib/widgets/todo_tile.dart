@@ -7,7 +7,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../theme/palette.dart';
 import '../theme/fonts.dart';
 import '../providers/todo_provider.dart';
-import '../screens/activity_detail_modal.dart';
+import '../screens/todo/activity_detail_modal.dart';
 
 /// 하나의 투두를 시간/제목과 함께 표시하고,
 /// - 완료 토글

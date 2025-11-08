@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../theme/palette.dart';
-import '../theme/fonts.dart';
+import '../../theme/palette.dart';
+import '../../theme/fonts.dart';
 
 /// 계획 상세 설명 페이지
 class TaskDetailPage extends StatelessWidget {

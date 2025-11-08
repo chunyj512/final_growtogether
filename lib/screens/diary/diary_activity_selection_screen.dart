@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import '../theme/palette.dart';
-import '../theme/fonts.dart';
-import '../repos/routine_repo.dart';
-import '../utils/page_transitions.dart';
+import '../../theme/palette.dart';
+import '../../theme/fonts.dart';
+import '../../repos/routine_repo.dart';
+import '../../utils/page_transitions.dart';
 import 'diary_additional_input_screen.dart';
 
 class DiaryActivitySelectionScreen extends StatefulWidget {
