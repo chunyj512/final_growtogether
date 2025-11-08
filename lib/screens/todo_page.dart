@@ -593,7 +593,9 @@ class _TodoPageState extends State<TodoPage> {
             decoration: BoxDecoration(
               color: done 
                   ? const Color(0xFFFFF0F0) // 완료한 일은 핑크색 배경
-                  : color,
+                  : isPackageActivity
+                      ? const Color(0xFFFFF4F2) // 패키지 활동은 분홍색 배경
+                      : color,
               borderRadius: BorderRadius.circular(16),
               border: isPackageActivity
                   ? Border.all(
@@ -610,6 +612,25 @@ class _TodoPageState extends State<TodoPage> {
                   children: [
                     Icon(icon, size: 20, color: Palette.greyText),
                     const SizedBox(width: 8),
+                    // 패키지 활동인 경우 배지 표시
+                    if (isPackageActivity)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Palette.mainRed.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          '팩',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            fontFamily: AppFonts.primaryFont,
+                            color: Palette.mainRed,
+                          ),
+                        ),
+                      ),
+                    if (isPackageActivity) const SizedBox(width: 6),
                     Expanded(
                       child: Text(
                         title,
