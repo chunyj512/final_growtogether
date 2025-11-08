@@ -46,21 +46,28 @@ class RoutineRepo {
   /// children 문서에서 직접 읽기 (fallback용)
   /// 배우자 연동 시 sharedChildId를 사용하지만, children 문서는 개별 uid로 저장됨
   /// 따라서 sharedChildId가 있으면 해당 문서를 사용, 없으면 childId 문서 사용
+  /// 마이그레이션 후에는 sharedChildId 문서에 모든 정보가 있으므로 우선 사용
   Future<Map<String, dynamic>?> getChildDocument(String childId) async {
     try {
-      // 먼저 childId로 시도 (sharedChildId인 경우)
+      // 먼저 childId로 시도 (sharedChildId인 경우, 마이그레이션 후 모든 정보가 여기 있음)
       var doc = await _db.collection('children').doc(childId).get();
       if (doc.exists) {
         return doc.data();
       }
       
-      // 없으면 현재 사용자의 uid로 시도 (fallback)
+      // 없으면 현재 사용자의 uid로 시도 (fallback - 마이그레이션 전 데이터)
       final user = FirebaseAuth.instance.currentUser;
       if (user != null && childId != user.uid) {
         doc = await _db.collection('children').doc(user.uid).get();
         if (doc.exists) {
           return doc.data();
         }
+      }
+      
+      // 마지막으로 childId가 다른 사용자의 uid일 수 있으므로 (배우자 연동 시)
+      // childId 자체가 다른 사용자의 uid인 경우도 시도
+      if (user != null && childId != user.uid) {
+        // 이미 위에서 시도했으므로 여기서는 null 반환
       }
       
       return null;
@@ -111,12 +118,12 @@ class RoutineRepo {
         'time': time,
         'title': activity,
         'content': tip.isNotEmpty ? tip : activity,
-        'tip': tip, // tip 필드 추가
-        'hashtags': <String>[], // 필요시 태그 추가 가능
-        'parent': 'all', // 기본값
+        'tip': tip,
+        'hashtags': <String>[],
+        'createdBy': item['createdBy'] as String?, // 작성자 UID (배우자 필터링용)
         'icon': icon,
         'color': color,
-        'done': item['completed'] as bool? ?? false, // Firestore의 completed 필드 읽기
+        'done': item['completed'] as bool? ?? false,
         'isPackageActivity': false,
       };
     }).toList();
@@ -193,7 +200,6 @@ class RoutineRepo {
           'title': activity,
           'content': tip.isNotEmpty ? tip : activity,
           'location': '',
-          'parent': 'all',
           'start': Timestamp.fromDate(start),
           'end': Timestamp.fromDate(end),
           'source': 'routine', // 루틴에서 생성된 일정임을 표시
@@ -270,8 +276,14 @@ class RoutineRepo {
         items[itemIndex]['completed'] = completed;
         if (completed) {
           items[itemIndex]['completedAt'] = Timestamp.now();
+          // 완료한 사람의 UID 저장 (배우자 필터링용)
+          final user = FirebaseAuth.instance.currentUser;
+          if (user != null) {
+            items[itemIndex]['completedBy'] = user.uid;
+          }
         } else {
           items[itemIndex].remove('completedAt');
+          items[itemIndex].remove('completedBy');
         }
         
         transaction.update(docRef, {
@@ -312,6 +324,10 @@ class RoutineRepo {
       await _db.runTransaction((transaction) async {
         final doc = await transaction.get(docRef);
         
+        // 현재 사용자 UID 가져오기 (작성자 추적용)
+        final user = FirebaseAuth.instance.currentUser;
+        final createdBy = user?.uid;
+        
         // 문서가 없으면 생성
         Map<String, dynamic> newItem = {
           'time': time,
@@ -320,6 +336,7 @@ class RoutineRepo {
           'tags': tags ?? [],
           'completed': false,
           'isManual': true, // 수동 추가 표시
+          'createdBy': createdBy, // 작성자 UID 저장
         };
         
         if (!doc.exists) {

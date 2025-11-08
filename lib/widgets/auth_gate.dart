@@ -55,9 +55,16 @@ class _ChildInfoCheckerState extends State<_ChildInfoChecker> {
 
   Future<void> _checkChildInfo() async {
     try {
+      // PartnerProvider에서 sharedChildId 확인
+      final partnerProvider = Provider.of<PartnerProvider>(context, listen: false);
+      await partnerProvider.loadPartnerInfo();
+      
+      // 연동되어 있으면 sharedChildId 사용, 없으면 user.uid 사용
+      final childId = partnerProvider.sharedChildId ?? widget.user.uid;
+      
       final childDoc = await FirebaseFirestore.instance
           .collection('children')
-          .doc(widget.user.uid)
+          .doc(childId)
           .get();
 
       if (!childDoc.exists) {

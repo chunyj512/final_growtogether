@@ -179,10 +179,26 @@ class AuthService {
 
       final myRef = _db.collection('users').doc(myUid);
       final partnerRef = _db.collection('users').doc(partnerUid);
-
-      // 배우자 정보 가져오기 (이름 저장용)
+      
+      // 이미 연동되어 있는지 확인 (race condition 방지)
       final myDoc = await myRef.get();
       final partnerDoc = await partnerRef.get();
+      
+      if (myDoc.exists) {
+        final mySpouseUid = myDoc.data()?['spouseUid'] as String?;
+        if (mySpouseUid != null && mySpouseUid.isNotEmpty) {
+          return '이미 배우자와 연동되어 있습니다.';
+        }
+      }
+      
+      if (partnerDoc.exists) {
+        final partnerSpouseUid = partnerDoc.data()?['spouseUid'] as String?;
+        if (partnerSpouseUid != null && partnerSpouseUid.isNotEmpty) {
+          return '상대방이 이미 다른 사용자와 연동되어 있습니다.';
+        }
+      }
+
+      // 배우자 정보 가져오기 (이름 저장용) - 이미 위에서 조회했으므로 재사용
       final myName = myDoc.data()?['name'] as String?;
       final partnerName = partnerDoc.data()?['name'] as String?;
 
@@ -270,11 +286,17 @@ class AuthService {
 
       print('📦 [AuthService] 마이그레이션 대상 루틴: ${routinesSnapshot.docs.length}개');
 
-      final batch = _db.batch();
+      // Firestore 배치는 최대 500개 작업까지 가능하므로 분할 처리
+      const maxBatchSize = 400; // 안전 마진을 두고 400개로 제한
+      final allDocs = routinesSnapshot.docs;
       int mergedCount = 0;
       int migratedCount = 0;
 
-      for (var doc in routinesSnapshot.docs) {
+      for (int i = 0; i < allDocs.length; i += maxBatchSize) {
+        final batch = _db.batch();
+        final batchDocs = allDocs.skip(i).take(maxBatchSize).toList();
+        
+        for (var doc in batchDocs) {
         final data = doc.data();
         final date = data['date'] as String?;
         if (date == null) continue;
@@ -319,11 +341,14 @@ class AuthService {
           print('📦 [AuthService] 루틴 마이그레이션: $date (${fromItems.length}개)');
         }
 
-        // 원본 문서 삭제
-        batch.delete(doc.reference);
-      }
+          // 원본 문서 삭제
+          batch.delete(doc.reference);
+        }
 
-      await batch.commit();
+        await batch.commit();
+        print('✅ [AuthService] 배치 ${(i ~/ maxBatchSize) + 1} 완료: ${batchDocs.length}개 처리');
+      }
+      
       print('✅ [AuthService] 루틴 마이그레이션 완료: 병합 $mergedCount개, 이동 $migratedCount개');
     } catch (e) {
       print('❌ [AuthService] 루틴 마이그레이션 실패: $e');

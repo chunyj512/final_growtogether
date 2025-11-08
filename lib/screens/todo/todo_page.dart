@@ -65,11 +65,91 @@ class _TodoPageState extends State<TodoPage> {
     
     // 공유 childId 사용 (배우자 연동 시)
     final partnerProvider = Provider.of<PartnerProvider>(context, listen: false);
+    final isConnected = partnerProvider.isConnected;
+    
+    // 배우자 연동 해제 시 필터 초기화 (연동 해제는 불가능하지만 안전장치)
+    if (!isConnected && _selectedParent != 'all') {
+      setState(() {
+        _selectedParent = 'all';
+      });
+    }
+    
     setState(() {
       _currentChildId = partnerProvider.sharedChildId ?? user.uid;
     });
     
     await _loadRoutineForDate(_selectedDate);
+  }
+
+  /// 필터 아이콘 위젯 빌더 (중복 코드 제거)
+  Widget _buildFilterIcon({
+    required IconData icon,
+    required bool isSelected,
+    required bool isEnabled,
+    required VoidCallback onTap,
+    bool isLight = false,
+  }) {
+    return GestureDetector(
+      onTap: isEnabled ? onTap : null,
+      child: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: isSelected ? Palette.mainRed.withOpacity(0.1) : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: isSelected ? Palette.mainRed : Colors.transparent,
+            width: 1,
+          ),
+        ),
+        child: Icon(
+          icon,
+          size: 20,
+          color: isEnabled
+              ? (isSelected 
+                  ? Palette.mainRed 
+                  : (isLight ? Palette.greyText.withOpacity(0.6) : Palette.greyText))
+              : Palette.greyText.withOpacity(0.3),
+        ),
+      ),
+    );
+  }
+
+  /// 부모 필터에 따라 아이템 필터링 (단순화된 로직)
+  List<Map<String, dynamic>> _filterItemsByParent(List<Map<String, dynamic>> items) {
+    // 'all'이면 전체 반환
+    if (_selectedParent == 'all') {
+      return items;
+    }
+    
+    final user = FirebaseAuth.instance.currentUser;
+    final partnerProvider = Provider.of<PartnerProvider>(context, listen: false);
+    final myUid = user?.uid;
+    final partnerUid = partnerProvider.partnerId;
+    final isConnected = partnerProvider.isConnected;
+    
+    // 연동되지 않았거나 사용자 정보가 없으면 전체 반환
+    if (!isConnected || myUid == null) {
+      return items;
+    }
+    
+    // 필터에 따라 작성자 UID 결정
+    String? targetUid;
+    if (_selectedParent == 'mom') {
+      targetUid = myUid;
+    } else if (_selectedParent == 'dad') {
+      targetUid = partnerUid;
+    }
+    
+    // targetUid가 없으면 전체 반환
+    if (targetUid == null) {
+      return items;
+    }
+    
+    // createdBy로 필터링 (null이면 AI 생성 루틴이므로 제외)
+    return items.where((item) {
+      final createdBy = item['createdBy'] as String?;
+      return createdBy != null && createdBy == targetUid;
+    }).toList();
   }
 
   /// 선택된 날짜의 루틴 로드
@@ -596,62 +676,40 @@ class _TodoPageState extends State<TodoPage> {
             ),
           ),
           SizedBox(width: isSmallScreen ? 6 : 8),
-          // 엄마 아이콘
-          GestureDetector(
-            onTap: () {
-              setState(() {
-                _selectedParent = _selectedParent == 'mom' ? 'all' : 'mom';
-              });
+          // 필터 아이콘들
+          Consumer<PartnerProvider>(
+            builder: (context, partnerProvider, child) {
+              final isConnected = partnerProvider.isConnected;
+              
+              return Row(
+                children: [
+                  // 내가 한 것 아이콘 (진한 색)
+                  _buildFilterIcon(
+                    icon: Icons.person,
+                    isSelected: _selectedParent == 'mom',
+                    isEnabled: isConnected,
+                    onTap: () {
+                      setState(() {
+                        _selectedParent = _selectedParent == 'mom' ? 'all' : 'mom';
+                      });
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                  // 배우자가 한 것 아이콘 (연한 색)
+                  _buildFilterIcon(
+                    icon: Icons.person_outline,
+                    isSelected: _selectedParent == 'dad',
+                    isEnabled: isConnected,
+                    isLight: true,
+                    onTap: () {
+                      setState(() {
+                        _selectedParent = _selectedParent == 'dad' ? 'all' : 'dad';
+                      });
+                    },
+                  ),
+                ],
+              );
             },
-            child: Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: _selectedParent == 'mom' 
-                    ? Palette.mainRed.withOpacity(0.1)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: _selectedParent == 'mom' 
-                      ? Palette.mainRed
-                      : Colors.transparent,
-                  width: 1,
-                ),
-              ),
-              child: const Icon(
-                Icons.person,
-                size: 20,
-                color: Palette.greyText,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          // 아빠 아이콘
-          GestureDetector(
-            onTap: () {
-              setState(() {
-                _selectedParent = _selectedParent == 'dad' ? 'all' : 'dad';
-              });
-            },
-            child: Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: _selectedParent == 'dad' 
-                    ? Palette.mainRed.withOpacity(0.1)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: _selectedParent == 'dad' 
-                      ? Palette.mainRed
-                      : Colors.transparent,
-                  width: 1,
-                ),
-              ),
-              child: const Icon(
-                Icons.person_outline,
-                size: 20,
-                color: Palette.greyText,
-              ),
-            ),
           ),
           const SizedBox(width: 8),
           // 필터 아이콘
@@ -1042,12 +1100,7 @@ class _TodoPageState extends State<TodoPage> {
         }
 
         // 선택된 부모에 따라 필터링
-        var filteredItems = _selectedParent == 'all'
-            ? allItems
-            : allItems.where((item) {
-                final parent = item['parent'] as String;
-                return parent == 'all' || parent == _selectedParent;
-              }).toList();
+        var filteredItems = _filterItemsByParent(allItems);
 
         // 완료 상태 필터링
         if (_filterStatus != null) {

@@ -134,8 +134,12 @@ class _ConnectPartnerScreenState extends State<ConnectPartnerScreen> {
       if (error != null) {
         // 마이그레이션 경고는 성공으로 처리하되 경고 표시
         if (error.contains('연동은 완료되었지만')) {
-          // 연결 성공 - PartnerProvider 업데이트
+          // 연결 성공 - PartnerProvider 업데이트 (여러 번 시도)
           final partnerProvider = Provider.of<PartnerProvider>(context, listen: false);
+          await partnerProvider.loadPartnerInfo();
+          
+          // Firestore 업데이트가 완전히 반영될 때까지 잠시 대기
+          await Future.delayed(const Duration(milliseconds: 500));
           await partnerProvider.loadPartnerInfo();
           
           // 경고 메시지와 함께 완료 화면으로 이동
@@ -155,8 +159,12 @@ class _ConnectPartnerScreenState extends State<ConnectPartnerScreen> {
           _showError(error);
         }
       } else {
-        // 연결 성공 - PartnerProvider 업데이트
+        // 연결 성공 - PartnerProvider 업데이트 (여러 번 시도)
         final partnerProvider = Provider.of<PartnerProvider>(context, listen: false);
+        await partnerProvider.loadPartnerInfo();
+        
+        // Firestore 업데이트가 완전히 반영될 때까지 잠시 대기
+        await Future.delayed(const Duration(milliseconds: 500));
         await partnerProvider.loadPartnerInfo();
         
         // 완료 화면으로 이동
