@@ -99,21 +99,62 @@ exports.recommendRoutine = onRequest(
 
       const base = tmplSnap.docs[0].data();
 
+      // 선택된 패키지 불러오기
+      const selectedPackages = child.selectedPackages || [];
+      let packageSummaries = '';
+      
+      if (selectedPackages.length > 0) {
+        for (const pkgId of selectedPackages) {
+          const pkgDoc = await db.collection('packages').doc(pkgId).get();
+          if (pkgDoc.exists) {
+            const pkgData = pkgDoc.data();
+            const examples = (pkgData.scheduleExamples || [])
+              .map((e) => {
+                // scheduleExamples가 객체인 경우 time, activity, tip 추출
+                if (typeof e === 'object' && e.text) {
+                  // "오전 9:00 감각 놀이 (컵 따르기)" 형식에서 시간과 활동 추출
+                  const match = e.text.match(/(\d{1,2}:\d{2})\s+(.+)/);
+                  if (match) {
+                    return `${match[1]} ${match[2]}`;
+                  }
+                  return e.text;
+                } else if (typeof e === 'object' && e.time && e.activity) {
+                  return `${e.time} ${e.activity}${e.tip ? ` (${e.tip})` : ''}`;
+                }
+                return JSON.stringify(e);
+              })
+              .join('\n      ');
+
+            packageSummaries += `
+[패키지: ${pkgData.name || pkgId}]
+- 카테고리: ${pkgData.category || ''}
+- 철학: ${pkgData.description || pkgData.philosophy || ''}
+- 예시 일정:
+      ${examples || '없음'}
+`;
+          }
+        }
+      }
+
       // OpenAI 클라이언트 초기화 (Secrets에서 가져오기)
       const openai = new OpenAI({apiKey: OPENAI_API_KEY_SECRET.value()});
 
-      // GPT 호출
+      // GPT 호출 - 패키지 정보 포함
       const prompt = `
 [정보]
 - 아이 나이: ${child.ageMonth}개월
 - 태그: ${child.activeTags?.join(', ') || '없음'}
+${selectedPackages.length > 0 ? `- 선택한 패키지: ${selectedPackages.join(', ')}` : ''}
+${packageSummaries}
 
 [루틴 초안]
 ${base.baseRoutine?.map((r) => `${r.slot} ${r.activity}`).join('\n') || '없음'}
 
 [요청]
-위 루틴을 간결하고 따뜻하게 다듬고, 각 시간별로 한 줄 팁을 추가하세요.
-JSON 배열로 time, activity, tip 필드만 출력.
+위 정보를 바탕으로 하루 루틴을 구성하세요.
+${selectedPackages.length > 0 ? '선택한 패키지의 철학과 예시 일정을 반영하여, 패키지의 특성을 살린 활동을 포함하세요. ' : ''}아이의 나이와 태그를 고려하고, 맞벌이 가정의 특성(등원/하원 시간 등)도 반영하세요.
+각 활동에 대해 따뜻하고 실용적인 한 줄 팁을 추가하세요.
+JSON 배열로 time, activity, tip 필드만 출력하세요.
 `;
 
       const gpt = await openai.chat.completions.create({
@@ -132,10 +173,15 @@ JSON 배열로 time, activity, tip 필드만 출력.
         childId,
         date,
         items,
+        selectedPackages: selectedPackages,
         createdAt: admin.firestore.FieldValue.serverTimestamp(),
       });
 
-      res.json({recId, items});
+      res.json({
+        recId,
+        items,
+        appliedPackages: selectedPackages,
+      });
     } catch (err) {
       console.error('🔥 recommendRoutine error:', err);
       res.status(500).json({error: err.message});
