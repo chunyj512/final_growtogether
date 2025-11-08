@@ -26,6 +26,7 @@ class _TodoAiPageState extends State<TodoAiPage> {
   final TodoAiRepo _todoAiRepo = TodoAiRepo();
   final RoutineRepo _routineRepo = RoutineRepo();
   bool _isLoading = false;
+  bool _isAdding = false; // 일정 추가 중 로딩 상태
   String? _errorMessage;
   String? _enteredTask; // 입력된 계획 저장
   TimeOfDay? _selectedTime; // 선택된 시간
@@ -40,7 +41,224 @@ class _TodoAiPageState extends State<TodoAiPage> {
     });
   }
 
+  /// 시간 문자열을 분으로 변환
+  int _timeToMinutes(String timeStr) {
+    final match = RegExp(r'(\d{1,2})[:시](\d{1,2})?').firstMatch(timeStr);
+    if (match == null) return 0;
+    final hour = int.tryParse(match.group(1) ?? '') ?? 0;
+    final minute = int.tryParse(match.group(2) ?? '') ?? 0;
+    return hour * 60 + minute;
+  }
+
+  /// 비어있는 시간대 가져오기
+  Future<List<TimeOfDay>> _getAvailableTimeSlots() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return [];
+
+    try {
+      final now = DateTime.now();
+      final dateStr = DateFormat('yyyy-MM-dd').format(now);
+      
+      // 오늘의 루틴 가져오기
+      final routineData = await _routineRepo.getRoutineRecommendation(
+        childId: user.uid,
+        date: dateStr,
+      );
+
+      // 사용 중인 시간대 추출
+      Set<int> usedMinutes = {};
+      if (routineData != null && routineData['items'] != null) {
+        final items = routineData['items'] as List<dynamic>;
+        for (var item in items) {
+          final timeStr = (item['time'] ?? '').toString();
+          if (timeStr.isNotEmpty) {
+            final minutes = _timeToMinutes(timeStr);
+            if (minutes > 0) {
+              usedMinutes.add(minutes);
+            }
+          }
+        }
+      }
+
+      // 비어있는 시간대 생성 (오전 6시부터 오후 10시까지, 30분 단위)
+      List<TimeOfDay> availableSlots = [];
+      final nowMinutes = now.hour * 60 + now.minute;
+      
+      for (int hour = 6; hour < 22; hour++) {
+        for (int minute = 0; minute < 60; minute += 30) {
+          final slotMinutes = hour * 60 + minute;
+          // 현재 시간 이후의 시간대만 추천
+          if (slotMinutes > nowMinutes && !usedMinutes.contains(slotMinutes)) {
+            availableSlots.add(TimeOfDay(hour: hour, minute: minute));
+          }
+        }
+      }
+
+      // 최대 10개만 반환
+      return availableSlots.take(10).toList();
+    } catch (e) {
+      print('❌ [TodoAiPage] 비어있는 시간대 가져오기 실패: $e');
+      return [];
+    }
+  }
+
+  /// 시간 선택 모달 표시 (비어있는 시간대 추천)
   Future<void> _pickTime() async {
+    // 비어있는 시간대 가져오기
+    final availableSlots = await _getAvailableTimeSlots();
+    
+    if (availableSlots.isEmpty) {
+      // 비어있는 시간대가 없으면 기본 시간 선택기 사용
+      final initialTime = _selectedTime ?? TimeOfDay.now();
+      final picked = await showTimePicker(
+        context: context,
+        initialTime: initialTime,
+        initialEntryMode: TimePickerEntryMode.dial,
+      );
+
+      if (picked != null) {
+        setState(() {
+          _selectedTime = picked;
+        });
+      }
+      return;
+    }
+
+    // 비어있는 시간대 선택 모달 표시
+    final picked = await showModalBottomSheet<TimeOfDay>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '비어있는 시간대 선택',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                fontFamily: AppFonts.primaryFont,
+                color: Palette.black,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Flexible(
+              child: GridView.builder(
+                shrinkWrap: true,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 3,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
+                  childAspectRatio: 2.5,
+                ),
+                itemCount: availableSlots.length,
+                itemBuilder: (context, index) {
+                  final slot = availableSlots[index];
+                  final isSelected = _selectedTime != null &&
+                      _selectedTime!.hour == slot.hour &&
+                      _selectedTime!.minute == slot.minute;
+                  
+                  return GestureDetector(
+                    onTap: () => Navigator.pop(context, slot),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? Palette.mainRed
+                            : Palette.greyBackground,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isSelected
+                              ? Palette.mainRed
+                              : Palette.greyBorder,
+                          width: isSelected ? 2 : 1,
+                        ),
+                      ),
+                      child: Center(
+                        child: Text(
+                          '${slot.hour.toString().padLeft(2, '0')}:${slot.minute.toString().padLeft(2, '0')}',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            fontFamily: AppFonts.primaryFont,
+                            color: isSelected ? Colors.white : Palette.black,
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () {
+                      // 직접 시간 입력 옵션
+                      Navigator.pop(context);
+                      _pickTimeDirectly();
+                    },
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: Palette.mainRed),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    child: Text(
+                      '직접 입력',
+                      style: TextStyle(
+                        fontFamily: AppFonts.primaryFont,
+                        fontSize: 14,
+                        color: Palette.mainRed,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.pop(context),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Palette.greyBackground,
+                      foregroundColor: Palette.greyText,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    child: Text(
+                      '취소',
+                      style: TextStyle(
+                        fontFamily: AppFonts.primaryFont,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (picked != null) {
+      setState(() {
+        _selectedTime = picked;
+      });
+    }
+  }
+
+  /// 직접 시간 입력
+  Future<void> _pickTimeDirectly() async {
     final initialTime = _selectedTime ?? TimeOfDay.now();
     final picked = await showTimePicker(
       context: context,
@@ -99,17 +317,25 @@ class _TodoAiPageState extends State<TodoAiPage> {
       return;
     }
 
-    final timeLabel = _formatSelectedTime(context);
-    final eventDate = _buildEventDateTime();
-    final dateStr = DateFormat('yyyy-MM-dd').format(eventDate);
-    
-    // 시간을 HH:mm 형식으로 변환
-    String timeStr = timeLabel;
-    if (_selectedTime != null) {
-      timeStr = '${_selectedTime!.hour.toString().padLeft(2, '0')}:${_selectedTime!.minute.toString().padLeft(2, '0')}';
-    }
+    setState(() {
+      _isAdding = true;
+    });
 
     try {
+      final timeLabel = _formatSelectedTime(context);
+      final eventDate = _buildEventDateTime();
+      final dateStr = DateFormat('yyyy-MM-dd').format(eventDate);
+      
+      // 시간을 HH:mm 형식으로 변환
+      String timeStr = timeLabel;
+      if (_selectedTime != null) {
+        timeStr = '${_selectedTime!.hour.toString().padLeft(2, '0')}:${_selectedTime!.minute.toString().padLeft(2, '0')}';
+      } else {
+        // 시간이 없으면 현재 시간으로 설정
+        final now = DateTime.now();
+        timeStr = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+      }
+
       // routine_recommendations에 추가
       await _routineRepo.addManualRoutineItem(
         childId: user.uid,
@@ -128,6 +354,10 @@ class _TodoAiPageState extends State<TodoAiPage> {
       
       // 성공 메시지 표시 후 돌아가기
       if (mounted) {
+        setState(() {
+          _isAdding = false;
+        });
+        
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('계획이 추가되었어요!'),
@@ -142,6 +372,9 @@ class _TodoAiPageState extends State<TodoAiPage> {
     } catch (e) {
       print('❌ [TodoAiPage] 일정 추가 실패: $e');
       if (mounted) {
+        setState(() {
+          _isAdding = false;
+        });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('저장 실패: ${e.toString()}'),
@@ -206,19 +439,27 @@ class _TodoAiPageState extends State<TodoAiPage> {
       return;
     }
 
-    final timeLabel = _formatSelectedTime(context);
-    final eventDate = _buildEventDateTime();
-    final dateStr = DateFormat('yyyy-MM-dd').format(eventDate);
-    
-    // 시간을 HH:mm 형식으로 변환
-    String timeStr = timeLabel;
-    if (_selectedTime != null) {
-      timeStr = '${_selectedTime!.hour.toString().padLeft(2, '0')}:${_selectedTime!.minute.toString().padLeft(2, '0')}';
-    }
-
-    final tip = details['description'] as String? ?? '';
+    setState(() {
+      _isAdding = true;
+    });
 
     try {
+      final timeLabel = _formatSelectedTime(context);
+      final eventDate = _buildEventDateTime();
+      final dateStr = DateFormat('yyyy-MM-dd').format(eventDate);
+      
+      // 시간을 HH:mm 형식으로 변환
+      String timeStr = timeLabel;
+      if (_selectedTime != null) {
+        timeStr = '${_selectedTime!.hour.toString().padLeft(2, '0')}:${_selectedTime!.minute.toString().padLeft(2, '0')}';
+      } else {
+        // 시간이 없으면 현재 시간으로 설정
+        final now = DateTime.now();
+        timeStr = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+      }
+
+      final tip = details['description'] as String? ?? '';
+
       // routine_recommendations에 추가
       await _routineRepo.addManualRoutineItem(
         childId: user.uid,
@@ -237,6 +478,10 @@ class _TodoAiPageState extends State<TodoAiPage> {
       
       // 성공 메시지 표시
       if (mounted) {
+        setState(() {
+          _isAdding = false;
+        });
+        
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('계획이 추가되었어요!'),
@@ -251,6 +496,9 @@ class _TodoAiPageState extends State<TodoAiPage> {
     } catch (e) {
       print('❌ [TodoAiPage] 일정 추가 실패: $e');
       if (mounted) {
+        setState(() {
+          _isAdding = false;
+        });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('저장 실패: ${e.toString()}'),
@@ -410,7 +658,7 @@ class _TodoAiPageState extends State<TodoAiPage> {
               const SizedBox(height: 24),
 
               // 계획 입력 후 선택 옵션
-              if (_enteredTask != null && !_isLoading) ...[
+              if (_enteredTask != null && !_isLoading && !_isAdding) ...[
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(16),
@@ -464,7 +712,7 @@ class _TodoAiPageState extends State<TodoAiPage> {
                         children: [
                           Expanded(
                             child: ElevatedButton(
-                              onPressed: () => _addTaskDirectly(_enteredTask!),
+                              onPressed: _isAdding ? null : () => _addTaskDirectly(_enteredTask!),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: Palette.greyBackground,
                                 foregroundColor: Palette.greyText,
@@ -473,13 +721,29 @@ class _TodoAiPageState extends State<TodoAiPage> {
                                 ),
                                 minimumSize: const Size.fromHeight(48),
                               ),
-                              child: const Text('일반 일정 추가'),
+                              child: _isAdding
+                                  ? Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        SizedBox(
+                                          width: 16,
+                                          height: 16,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            valueColor: AlwaysStoppedAnimation<Color>(Palette.greyText),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        const Text('추가 중...'),
+                                      ],
+                                    )
+                                  : const Text('일반 일정 추가'),
                             ),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: ElevatedButton(
-                              onPressed: () => _showAiExplanation(_enteredTask!),
+                              onPressed: _isLoading || _isAdding ? null : () => _showAiExplanation(_enteredTask!),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: Palette.mainRed,
                                 foregroundColor: Palette.background,
@@ -529,6 +793,29 @@ class _TodoAiPageState extends State<TodoAiPage> {
                         const SizedBox(height: 16),
                         Text(
                           'AI가 계획을 분석하고 있어요...',
+                          style: TextStyle(
+                            fontFamily: AppFonts.primaryFont,
+                            fontSize: 14,
+                            color: Palette.greyText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+
+              // 일정 추가 중 로딩 상태
+              if (_isAdding) ...[
+                Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(32.0),
+                    child: Column(
+                      children: [
+                        CircularProgressIndicator(color: Palette.mainRed),
+                        const SizedBox(height: 16),
+                        Text(
+                          '일정을 추가하고 있어요...',
                           style: TextStyle(
                             fontFamily: AppFonts.primaryFont,
                             fontSize: 14,
