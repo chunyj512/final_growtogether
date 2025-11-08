@@ -256,147 +256,241 @@ class _TodoPageState extends State<TodoPage> {
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final isSmallScreen = screenWidth < 600; // 모바일 기준
+    final isVerySmallScreen = screenWidth < 400; // 매우 작은 화면
+    
     return Scaffold(
-      backgroundColor: Palette.background,
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        backgroundColor: Palette.background,
-        elevation: 0,
-        toolbarHeight: 100,
-        title: Padding(
-          padding: const EdgeInsets.only(top: 16.0),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // 이전 날짜 버튼
-              IconButton(
-                icon: const Icon(Icons.chevron_left, color: Palette.greyText),
-                onPressed: () => _changeDate(-1),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-              ),
-              Text(
-                '${_getDay()}',
-                style: TextStyle(
-                  fontSize: 40,
-                  fontWeight: FontWeight.bold,
-                  color: Palette.black,
-                  fontFamily: AppFonts.primaryFont,
+      backgroundColor: Colors.white,
+      extendBodyBehindAppBar: false,
+      appBar: PreferredSize(
+        preferredSize: Size.fromHeight(isSmallScreen ? 90 : 100),
+        child: Container(
+          color: Palette.background,
+          child: SafeArea(
+            bottom: false,
+            child: AppBar(
+              automaticallyImplyLeading: false,
+              backgroundColor: Palette.background,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              surfaceTintColor: Colors.transparent,
+              toolbarHeight: isSmallScreen ? 90 : 100,
+              flexibleSpace: null,
+              title: Padding(
+                padding: EdgeInsets.only(top: 16.0, left: isSmallScreen ? 8.0 : 0),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // 이전 날짜 버튼
+                    IconButton(
+                      icon: Icon(
+                        Icons.chevron_left,
+                        color: Palette.greyText,
+                        size: isSmallScreen ? 20 : 24,
+                      ),
+                      onPressed: () => _changeDate(-1),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                    ),
+                    Text(
+                      '${_getDay()}',
+                      style: TextStyle(
+                        fontSize: isSmallScreen ? 32 : 40,
+                        fontWeight: FontWeight.bold,
+                        color: Palette.black,
+                        fontFamily: AppFonts.primaryFont,
+                      ),
+                    ),
+                    SizedBox(width: isSmallScreen ? 8 : 12),
+                    Flexible(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _getDayOfWeek(),
+                            style: TextStyle(
+                              fontSize: isSmallScreen ? 12 : 14,
+                              color: Palette.greyText,
+                              fontFamily: AppFonts.primaryFont,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _getMonthYear(),
+                            style: TextStyle(
+                              fontSize: isSmallScreen ? 12 : 14,
+                              color: Palette.greyText,
+                              fontFamily: AppFonts.primaryFont,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    // 다음 날짜 버튼
+                    IconButton(
+                      icon: Icon(
+                        Icons.chevron_right,
+                        color: Palette.greyText,
+                        size: isSmallScreen ? 20 : 24,
+                      ),
+                      onPressed: () => _changeDate(1),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 12), // 좌우 간격
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _getDayOfWeek(),
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: Palette.greyText,
-                      fontFamily: AppFonts.primaryFont,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    _getMonthYear(),
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: Palette.greyText,
-                      fontFamily: AppFonts.primaryFont,
-                    ),
-                  ),
-                ],
-              ),
-              // 다음 날짜 버튼
-              IconButton(
-                icon: const Icon(Icons.chevron_right, color: Palette.greyText),
-                onPressed: () => _changeDate(1),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(top: 24.0, right: 16.0),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ElevatedButton(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      FadePageRoute(page: const DiaryActivitySelectionScreen()),
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Palette.mainRed,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              actions: [
+                Padding(
+                  padding: EdgeInsets.only(
+                    top: 24.0,
+                    right: isSmallScreen ? 4.0 : 16.0,
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.book, size: 16, color: Colors.white),
-                      const SizedBox(width: 4),
-                      Text(
-                        '일기 만들기',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          fontFamily: AppFonts.primaryFont,
-                        ),
-                      ),
+                      // 일기 만들기 버튼
+                      isVerySmallScreen
+                          ? IconButton(
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  FadePageRoute(page: const DiaryActivitySelectionScreen()),
+                                );
+                              },
+                              icon: const Icon(Icons.book, color: Colors.white),
+                              style: IconButton.styleFrom(
+                                backgroundColor: Palette.mainRed,
+                                padding: const EdgeInsets.all(12),
+                              ),
+                              tooltip: '일기 만들기',
+                            )
+                          : ElevatedButton(
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  FadePageRoute(page: const DiaryActivitySelectionScreen()),
+                                );
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Palette.mainRed,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: isSmallScreen ? 6 : 10,
+                                  vertical: 8,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.book, size: 16, color: Colors.white),
+                                  if (!isSmallScreen) ...[
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      '일기 만들기',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: isSmallScreen ? 10 : 12,
+                                        fontWeight: FontWeight.w500,
+                                        fontFamily: AppFonts.primaryFont,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                      SizedBox(width: isSmallScreen ? 6 : 8),
+                      // 다시 생성 버튼
+                      isVerySmallScreen
+                          ? IconButton(
+                              onPressed: _isLoading ? null : _requestRoutineRecommendation,
+                              icon: Icon(
+                                _isLoading ? Icons.refresh : Icons.auto_awesome,
+                                color: Palette.mainRed,
+                              ),
+                              style: IconButton.styleFrom(
+                                backgroundColor: Palette.buttonBg,
+                                padding: const EdgeInsets.all(12),
+                              ),
+                              tooltip: _isLoading ? '생성 중...' : '다시 생성',
+                            )
+                          : ElevatedButton(
+                              onPressed: _isLoading ? null : _requestRoutineRecommendation,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Palette.buttonBg,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: isSmallScreen ? 8 : 12,
+                                  vertical: 8,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    _isLoading ? Icons.refresh : Icons.auto_awesome,
+                                    size: 16,
+                                    color: Palette.mainRed,
+                                  ),
+                                  if (!isSmallScreen) ...[
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      _isLoading ? '생성 중...' : '다시 생성',
+                                      style: TextStyle(
+                                        color: Palette.mainRed,
+                                        fontSize: isSmallScreen ? 12 : 13,
+                                        fontWeight: FontWeight.w500,
+                                        fontFamily: AppFonts.primaryFont,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
                     ],
                   ),
-                ),
-                const SizedBox(width: 8),
-                ElevatedButton(
-                  onPressed: _isLoading ? null : _requestRoutineRecommendation,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Palette.buttonBg,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        _isLoading ? Icons.refresh : Icons.auto_awesome,
-                        size: 16,
-                        color: Palette.mainRed,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        _isLoading ? '생성 중...' : '일정 다시 생성',
-                        style: TextStyle(
-                          color: Palette.mainRed,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                          fontFamily: AppFonts.primaryFont,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                )
               ],
             ),
-          )
-        ],
+          ),
+        ),
       ),
       body: Column(
         children: [
-          _buildCalendarBar(),
-          const SizedBox(height: 12),
-          _buildParentSelector(),
-          const SizedBox(height: 12),
-          Expanded(child: _buildScheduleList()),
+          // 고정 헤더 영역 (배경색: Palette.background)
+          Container(
+            color: Palette.background,
+            child: Column(
+              children: [
+                _buildCalendarBar(),
+                SizedBox(height: isSmallScreen ? 8 : 12),
+                _buildParentSelector(),
+                // 구분선 추가
+                Container(
+                  height: 1,
+                  color: Palette.greyBorder.withOpacity(0.5),
+                ),
+              ],
+            ),
+          ),
+          // 스크롤 가능한 콘텐츠 영역 (흰색 배경)
+          Expanded(
+            child: Container(
+              decoration: const BoxDecoration(
+                color: Colors.white,
+              ),
+              child: ClipRect(
+                child: _buildScheduleList(),
+              ),
+            ),
+          ),
         ],
       ),
       bottomNavigationBar: BottomNavigationBar(
@@ -449,16 +543,22 @@ class _TodoPageState extends State<TodoPage> {
           BottomNavigationBarItem(icon: Icon(Icons.person), label: ''),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          Navigator.push(
-            context,
-            FadePageRoute(page: const TodoAiPage()),
-          );
-        },
-        backgroundColor: Palette.mainRed,
-        child: const Icon(Icons.add, color: Colors.white),
-        mini: true,
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).size.width < 600 ? 70 : 0,
+          right: MediaQuery.of(context).size.width < 600 ? 12 : 0,
+        ),
+        child: FloatingActionButton(
+          onPressed: () {
+            Navigator.push(
+              context,
+              FadePageRoute(page: const TodoAiPage()),
+            );
+          },
+          backgroundColor: Palette.mainRed,
+          child: const Icon(Icons.add, color: Colors.white),
+          mini: true,
+        ),
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
     );
@@ -466,9 +566,14 @@ class _TodoPageState extends State<TodoPage> {
 
   Widget _buildCalendarBar() {
     final weekday = _selectedDate.weekday; // 1=월요일, 7=일요일
+    final screenWidth = MediaQuery.of(context).size.width;
+    final isSmallScreen = screenWidth < 600;
     
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: isSmallScreen ? 16 : 24,
+        vertical: isSmallScreen ? 8 : 12,
+      ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: List.generate(7, (index) {
@@ -480,12 +585,17 @@ class _TodoPageState extends State<TodoPage> {
               targetDate.month == _selectedDate.month &&
               targetDate.day == _selectedDate.day;
 
-          return GestureDetector(
-            onTap: () => _selectDate(targetDate),
-            child: CalendarDayItem(
-              date: date,
-              week: week,
-              isSelected: isSelected,
+          return Expanded(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: isSmallScreen ? 2 : 4),
+              child: GestureDetector(
+                onTap: () => _selectDate(targetDate),
+                child: CalendarDayItem(
+                  date: date,
+                  week: week,
+                  isSelected: isSelected,
+                ),
+              ),
             ),
           );
         }),
@@ -496,30 +606,36 @@ class _TodoPageState extends State<TodoPage> {
 
 
   Widget _buildParentSelector() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
+    final screenWidth = MediaQuery.of(context).size.width;
+    final isSmallScreen = screenWidth < 600;
+    
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: isSmallScreen ? 16 : 24,
+        vertical: isSmallScreen ? 8 : 10,
+      ),
       child: Row(
         children: [
-          const Text(
+          Text(
             '시간',
             style: TextStyle(
-              fontSize: 12,
+              fontSize: isSmallScreen ? 11 : 12,
               color: Palette.greyText,
               fontFamily: AppFonts.primaryFont,
             ),
           ),
-          const SizedBox(width: 16),
-          const Expanded(
+          SizedBox(width: isSmallScreen ? 12 : 16),
+          Expanded(
             child: Text(
               '할 일',
               style: TextStyle(
-                fontSize: 12,
+                fontSize: isSmallScreen ? 11 : 12,
                 color: Palette.greyText,
                 fontFamily: AppFonts.primaryFont,
               ),
             ),
           ),
-          const SizedBox(width: 8),
+          SizedBox(width: isSmallScreen ? 6 : 8),
           // 엄마 아이콘
           GestureDetector(
             onTap: () {
@@ -1022,74 +1138,95 @@ class _TodoPageState extends State<TodoPage> {
             .map((id) => packageIdToName[id] ?? id)
             .toList();
 
-        return Column(
-          children: [
-            // 일정 리스트
-            Expanded(
-              child: ListView.builder(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                itemCount: filteredItems.length + (packageNames.isNotEmpty ? 1 : 0),
-                itemBuilder: (context, index) {
-                  // 첫 번째 아이템이 패키지 헤더인 경우
-                  if (index == 0 && packageNames.isNotEmpty) {
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 12, top: 8),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFFF4F2),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: Palette.mainRed.withOpacity(0.3),
-                            width: 1,
+        return Builder(
+          builder: (context) {
+            final screenWidth = MediaQuery.of(context).size.width;
+            final isSmallScreen = screenWidth < 600;
+            
+            return ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.only(
+                top: isSmallScreen ? 8 : 12,
+                bottom: isSmallScreen ? 16 : 24,
+                left: isSmallScreen ? 12 : 24,
+                right: isSmallScreen ? 12 : 24,
+              ),
+              itemCount: filteredItems.length + (packageNames.isNotEmpty ? 1 : 0),
+              itemBuilder: (context, index) {
+                      // 첫 번째 아이템이 패키지 헤더인 경우
+                      if (index == 0 && packageNames.isNotEmpty) {
+                        return Padding(
+                          padding: EdgeInsets.only(
+                            bottom: 12,
+                            top: 8,
+                            left: isSmallScreen ? 0 : 0,
+                            right: isSmallScreen ? 0 : 0,
                           ),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.auto_awesome,
-                              size: 18,
-                              color: Palette.mainRed,
+                          child: Container(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: isSmallScreen ? 10 : 14,
+                              vertical: isSmallScreen ? 8 : 10,
                             ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '${packageNames.join(" + ")}으로 생성된 일정',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: Palette.mainRed,
-                                fontFamily: AppFonts.primaryFont,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFFF4F2),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: Palette.mainRed.withOpacity(0.3),
+                                width: 1,
                               ),
                             ),
-                          ],
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.auto_awesome,
+                                  size: isSmallScreen ? 14 : 16,
+                                  color: Palette.mainRed,
+                                ),
+                                SizedBox(width: isSmallScreen ? 4 : 6),
+                                Flexible(
+                                  child: Text(
+                                    '${packageNames.join(" + ")}으로 생성된 일정',
+                                    style: TextStyle(
+                                      fontSize: isSmallScreen ? 10 : 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: Palette.mainRed,
+                                      fontFamily: AppFonts.primaryFont,
+                                    ),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }
+                      
+                      // 실제 아이템 인덱스 조정
+                      final itemIndex = packageNames.isNotEmpty ? index - 1 : index;
+                      final item = filteredItems[itemIndex];
+                      
+                      final itemIndexInAll = allItems.indexOf(item);
+                      
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: GestureDetector(
+                          onTap: () => _completeRoutineItem(item, itemIndexInAll),
+                          child: _buildTodoCard(item, itemIndexInAll),
                         ),
-                      ),
-                    );
-                  }
-                  
-                  // 실제 아이템 인덱스 조정
-                  final itemIndex = packageNames.isNotEmpty ? index - 1 : index;
-                  final item = filteredItems[itemIndex];
-                  
-                  final itemIndexInAll = allItems.indexOf(item);
-                  
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: GestureDetector(
-                      onTap: () => _completeRoutineItem(item, itemIndexInAll),
-                      child: _buildTodoCard(item, itemIndexInAll),
-                    ),
+                      );
+                    },
                   );
                 },
-              ),
-            ),
-          ],
-        );
+              );
       },
     );
   }
 
   Widget _buildTodoCard(Map<String, dynamic> item, int itemIndex) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final isSmallScreen = screenWidth < 600;
+    
     final time = item['time'] as String? ?? '시간 미정';
     final title = item['title'] as String? ?? '';
     final content = item['content'] as String? ?? title;
@@ -1106,11 +1243,11 @@ class _TodoPageState extends State<TodoPage> {
       children: [
         // 시간
         SizedBox(
-          width: 64,
+          width: isSmallScreen ? 50 : 64,
           child: Text(
             time,
             style: TextStyle(
-              fontSize: 12,
+              fontSize: isSmallScreen ? 11 : 12,
               fontWeight: FontWeight.w300,
               fontFamily: AppFonts.primaryFont,
               color: Palette.greyText,
@@ -1139,14 +1276,14 @@ class _TodoPageState extends State<TodoPage> {
                         )
                   : null, // 완료된 일정은 테두리 추가
             ),
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.all(isSmallScreen ? 12 : 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    Icon(icon, size: 20, color: Palette.greyText),
-                    const SizedBox(width: 8),
+                    Icon(icon, size: isSmallScreen ? 18 : 20, color: Palette.greyText),
+                    SizedBox(width: isSmallScreen ? 6 : 8),
                     // 패키지 활동인 경우 배지 표시
                     if (isPackageActivity)
                       Container(
@@ -1170,7 +1307,7 @@ class _TodoPageState extends State<TodoPage> {
                       child: Text(
                         title,
                         style: TextStyle(
-                          fontSize: 14,
+                          fontSize: isSmallScreen ? 13 : 14,
                           fontWeight: FontWeight.bold,
                           fontFamily: AppFonts.primaryFont,
                           color: done 
@@ -1184,7 +1321,7 @@ class _TodoPageState extends State<TodoPage> {
                     IconButton(
                       icon: Icon(
                         details != null ? Icons.info_outline : Icons.auto_awesome_outlined,
-                        size: 20,
+                        size: isSmallScreen ? 18 : 20,
                         color: details != null ? Palette.mainRed : Palette.greyText,
                       ),
                       onPressed: () => _showOrGenerateExplanation(item),
@@ -1195,14 +1332,22 @@ class _TodoPageState extends State<TodoPage> {
                     // 팩으로 추가된 활동만 물음표 아이콘 표시 (기존 기능 유지)
                     if (isPackageActivity && activityDetails != null)
                       IconButton(
-                        icon: const Icon(Icons.help_outline, size: 20, color: Palette.mainRed),
+                        icon: Icon(
+                          Icons.help_outline,
+                          size: isSmallScreen ? 18 : 20,
+                          color: Palette.mainRed,
+                        ),
                         onPressed: () => _showActivityDetail(context, item),
                         tooltip: '상세 보기',
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),
                       ),
                     PopupMenuButton<String>(
-                      icon: const Icon(Icons.more_vert, size: 18, color: Palette.greyText),
+                      icon: Icon(
+                        Icons.more_vert,
+                        size: isSmallScreen ? 16 : 18,
+                        color: Palette.greyText,
+                      ),
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
                       onSelected: (value) {
@@ -1243,11 +1388,11 @@ class _TodoPageState extends State<TodoPage> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
+                SizedBox(height: isSmallScreen ? 4 : 6),
                 Text(
                   content,
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: isSmallScreen ? 12 : 13,
                     fontFamily: AppFonts.primaryFont,
                     color: Palette.black,
                   ),
