@@ -10,7 +10,11 @@ function applyOverrides(slots, overrides, context) {
     if (!overrides || overrides.length === 0) {
         return sortSlotsByTime(slots);
     }
-    const result = [...slots];
+    const result = slots.map((s) => ({
+        ...s,
+        tags: s.tags || [],
+        __source: s.__source || 'template',
+    }));
     const inserted = new Set();
     for (const override of overrides) {
         const { when, action, item } = override;
@@ -37,20 +41,28 @@ function applyOverrides(slots, overrides, context) {
                     return sMin >= startMin && sMin <= endMin;
                 });
                 if (idx >= 0) {
-                    result[idx] = { ...item, tags: item.tags || [] };
+                    result[idx] = { ...item, tags: item.tags || [], __source: 'package' };
                 }
                 else if (!inserted.has(item.time)) {
-                    result.push({ ...item, tags: item.tags || [] });
+                    result.push({ ...item, tags: item.tags || [], __source: 'package' });
                     inserted.add(item.time);
                 }
             }
         }
         else if (action === 'insert' && !inserted.has(item.time)) {
-            result.push({ ...item, tags: item.tags || [] });
+            result.push({ ...item, tags: item.tags || [], __source: 'package' });
             inserted.add(item.time);
         }
     }
-    return sortSlotsByTime(result);
+    return result.sort((a, b) => {
+        const aPriority = a.__source === 'package' ? 0 : 1;
+        const bPriority = b.__source === 'package' ? 0 : 1;
+        if (aPriority !== bPriority)
+            return aPriority - bPriority;
+        const aTime = a.slot || a.time || '00:00';
+        const bTime = b.slot || b.time || '00:00';
+        return (0, time_1.timeToMin)(aTime) - (0, time_1.timeToMin)(bTime);
+    });
 }
 function applyDynamicRules(slots, rules, context) {
     if (!rules || rules.length === 0)

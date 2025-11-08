@@ -195,6 +195,30 @@ class RoutineRepo {
     }
   }
 
+  /// routine_recommendations 문서에 패키지 정보를 보장
+  Future<void> ensureRoutinePackages({
+    required String childId,
+    required String date,
+    required List<String> packages,
+  }) async {
+    if (packages.isEmpty) return;
+
+    try {
+      final recId = '${date}_$childId';
+      await _db.collection('routine_recommendations').doc(recId).set(
+        {
+          'appliedPackages': packages,
+          'selectedPackages': packages,
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+      print('✅ [RoutineRepo] appliedPackages 저장 보정: $packages');
+    } catch (e) {
+      print('❌ [RoutineRepo] appliedPackages 저장 보정 실패: $e');
+    }
+  }
+
   /// 루틴 아이템 완료 상태 업데이트
   /// 
   /// 입력:

@@ -75,15 +75,31 @@ class TodoProvider with ChangeNotifier {
         
         // selectedPackages 또는 appliedPackages 필드에서 패키지 정보 읽기
         var packages = data['selectedPackages'] ?? data['appliedPackages'];
+        final bool packagesMissing =
+            packages == null || (packages is List && packages.isEmpty);
         
         // routine_recommendations에 패키지 정보가 없으면 children 문서에서 직접 읽기
-        if (packages == null || (packages is List && packages.isEmpty)) {
+        if (packagesMissing) {
           print('⚠️ [TodoProvider] routine_recommendations에 패키지 정보 없음, children 문서에서 읽기 시도');
           try {
             final childDoc = await _routineRepo.getChildDocument(childId);
             if (childDoc != null) {
               packages = childDoc['selectedPackages'];
               print('✅ [TodoProvider] children 문서에서 패키지 읽기 성공: $packages');
+              
+              final normalized = (packages as List<dynamic>?)
+                      ?.map((e) => e.toString())
+                      .where((e) => e.isNotEmpty)
+                      .toList() ??
+                  [];
+
+              if (normalized.isNotEmpty) {
+                await _routineRepo.ensureRoutinePackages(
+                  childId: childId,
+                  date: date,
+                  packages: normalized,
+                );
+              }
             }
           } catch (e) {
             print('❌ [TodoProvider] children 문서 읽기 실패: $e');

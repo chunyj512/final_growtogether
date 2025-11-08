@@ -553,14 +553,18 @@ async function generateRoutineRecommendation(childId, date, options = {}) {
 
   // 12. Firestore에 저장
   const recId = `${date}_${childId}`;
-  await db.collection('routine_recommendations').doc(recId).set({
+  const docData = {
     childId,
     date,
     items,
     appliedPackages: selectedPackages,
     rhythm,
     createdAt: admin.firestore.FieldValue.serverTimestamp(),
-  });
+  };
+  
+  console.log(`📦 [generateRoutineRecommendation] 저장할 데이터: appliedPackages=${JSON.stringify(selectedPackages)}`);
+  
+  await db.collection('routine_recommendations').doc(recId).set(docData, {merge: false});
 
   return {
     recId,
