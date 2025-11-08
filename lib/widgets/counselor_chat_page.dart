@@ -554,13 +554,14 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
                     _scrollToBottom();
 
                     // 수정 모달 표시 (제목 수정 가능)
+                    final titleController = TextEditingController(text: _todoSuggestion);
                     final editedTitle = await showDialog<String>(
                       context: context,
                       builder: (context) => AlertDialog(
                         title: const Text('일정 수정'),
                         content: TextField(
                           autofocus: true,
-                          controller: TextEditingController(text: _todoSuggestion),
+                          controller: titleController,
                           decoration: const InputDecoration(
                             hintText: '일정 이름을 입력하세요',
                           ),
@@ -575,8 +576,7 @@ class _CounselorChatPageState extends State<CounselorChatPage> {
                           ),
                           TextButton(
                             onPressed: () {
-                              final controller = TextEditingController(text: _todoSuggestion);
-                              Navigator.pop(context, controller.text);
+                              Navigator.pop(context, titleController.text);
                             },
                             child: const Text('확인'),
                           ),
