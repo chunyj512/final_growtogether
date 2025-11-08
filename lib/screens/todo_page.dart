@@ -31,31 +31,10 @@ class _TodoPageState extends State<TodoPage> {
   @override
   void initState() {
     super.initState();
-    _loadRoutineData();
+    // 예시 데이터 자동 로드 제거
   }
 
-  /// 루틴 추천 데이터 로드
-  Future<void> _loadRoutineData() async {
-    setState(() => _isLoading = true);
-    
-    try {
-      // TODO: 실제 childId와 date를 가져와야 함 (현재는 테스트용)
-      final childId = 'test_child'; // 실제로는 사용자 정보에서 가져와야 함
-      final date = DateFormat('yyyy-MM-dd').format(DateTime.now());
-      
-      final todoProvider = Provider.of<TodoProvider>(context, listen: false);
-      await todoProvider.loadRoutineRecommendation(
-        childId: childId,
-        date: date,
-      );
-    } catch (e) {
-      print('❌ [TodoPage] 루틴 데이터 로드 실패: $e');
-    } finally {
-      setState(() => _isLoading = false);
-    }
-  }
-
-  /// AI 루틴 추천 받기
+  /// AI 루틴 추천 받기 (하루 일정 생성)
   Future<void> _requestRoutineRecommendation() async {
     setState(() => _isLoading = true);
     
@@ -84,7 +63,7 @@ class _TodoPageState extends State<TodoPage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('AI 루틴 추천을 받았습니다!'),
+            content: Text('하루 일정이 생성되었습니다!'),
             backgroundColor: Palette.mainRed,
           ),
         );
@@ -497,7 +476,7 @@ class _TodoPageState extends State<TodoPage> {
                   Icon(Icons.inbox_outlined, size: 64, color: Palette.greyText),
                   const SizedBox(height: 16),
                   Text(
-                    '오늘의 루틴이 없습니다',
+                    '오늘의 일정이 없습니다',
                     style: TextStyle(
                       fontSize: 16,
                       color: Palette.greyText,
@@ -506,7 +485,8 @@ class _TodoPageState extends State<TodoPage> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'AI 루틴 추천을 받아보세요',
+                    '계획 생성하기 버튼을 눌러\n오늘의 하루 일정을 만들어보세요',
+                    textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 14,
                       color: Palette.greyText,
@@ -524,7 +504,7 @@ class _TodoPageState extends State<TodoPage> {
                           )
                         : const Icon(Icons.auto_awesome, size: 20),
                     label: Text(
-                      _isLoading ? '추천 받는 중...' : 'AI 루틴 추천 받기',
+                      _isLoading ? '일정 생성 중...' : '계획 생성하기',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w500,
