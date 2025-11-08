@@ -101,7 +101,7 @@ class RoutineRepo {
         'parent': 'all', // 기본값
         'icon': icon,
         'color': color,
-        'done': false,
+        'done': item['completed'] as bool? ?? false, // Firestore의 completed 필드 읽기
         'isPackageActivity': false,
       };
     }).toList();
@@ -191,6 +191,55 @@ class RoutineRepo {
       print('✅ [RoutineRepo] 루틴을 일정으로 동기화 완료: ${items.length}개');
     } catch (e) {
       print('❌ [RoutineRepo] 루틴 일정 동기화 실패: $e');
+      rethrow;
+    }
+  }
+
+  /// 루틴 아이템 완료 상태 업데이트
+  /// 
+  /// 입력:
+  /// - childId: 아이 ID
+  /// - date: 날짜 (YYYY-MM-DD 형식)
+  /// - itemIndex: items 배열에서의 인덱스
+  /// - completed: 완료 여부
+  Future<void> updateRoutineItemCompletion({
+    required String childId,
+    required String date,
+    required int itemIndex,
+    required bool completed,
+  }) async {
+    try {
+      final recId = '${date}_$childId';
+      final docRef = _db.collection('routine_recommendations').doc(recId);
+      final doc = await docRef.get();
+      
+      if (!doc.exists) {
+        throw Exception('루틴 추천 데이터를 찾을 수 없습니다.');
+      }
+      
+      final data = doc.data()!;
+      final items = List<Map<String, dynamic>>.from(data['items'] as List);
+      
+      if (itemIndex < 0 || itemIndex >= items.length) {
+        throw Exception('유효하지 않은 아이템 인덱스입니다.');
+      }
+      
+      // 완료 상태 업데이트
+      items[itemIndex]['completed'] = completed;
+      if (completed) {
+        items[itemIndex]['completedAt'] = FieldValue.serverTimestamp();
+      } else {
+        items[itemIndex].remove('completedAt');
+      }
+      
+      await docRef.update({
+        'items': items,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      
+      print('✅ [RoutineRepo] 루틴 아이템 완료 상태 업데이트: index=$itemIndex, completed=$completed');
+    } catch (e) {
+      print('❌ [RoutineRepo] 루틴 아이템 완료 상태 업데이트 실패: $e');
       rethrow;
     }
   }

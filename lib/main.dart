@@ -27,6 +27,7 @@ import 'screens/partner/connect_complete_screen.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/start_screen.dart';
 import 'screens/auth/signup_screen.dart';
+import 'screens/auth/child_info_setup_screen.dart';
 import 'screens/settings/settings_screen.dart';
 
 // Widgets
@@ -145,6 +146,7 @@ class MyApp extends StatelessWidget {
         '/start': (context) => const StartScreen(),
         '/login': (context) => const LoginScreen(),
         '/signup': (context) => const SignUpScreen(),
+        '/child-info-setup': (context) => const ChildInfoSetupScreen(),
         '/settings': (context) => const SettingsScreen(),
         '/link-partner': (context) => const ConnectPartnerScreen(),
         '/connect-complete': (context) => const ConnectCompleteScreen(),

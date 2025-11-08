@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../../theme/palette.dart';
 import '../../theme/fonts.dart';
 import '../../utils/page_transitions.dart';
@@ -14,6 +15,7 @@ import '../../widgets/todo_completion_popup.dart';
 import 'activity_detail_modal.dart';
 import '../../providers/todo_provider.dart';
 import '../../repos/todo_ai_repo.dart';
+import '../../repos/routine_repo.dart';
 import 'task_detail_page.dart';
 import '../diary/diary_activity_selection_screen.dart';
 
@@ -26,38 +28,96 @@ class TodoPage extends StatefulWidget {
 
 class _TodoPageState extends State<TodoPage> {
   String _selectedParent = 'all'; // 'all', 'mom', 'dad'
+  String? _filterStatus; // null: 전체, 'completed': 완료, 'pending': 미완료
   bool _isLoading = false;
+  bool _isLoadingRoutine = false;
   final TodoAiRepo _todoAiRepo = TodoAiRepo();
+  final RoutineRepo _routineRepo = RoutineRepo();
   DateTime _selectedDate = DateTime.now(); // 선택된 날짜
+  String? _currentChildId; // 현재 사용자의 childId
+  String? _currentRecId; // 현재 날짜의 루틴 추천 ID
   
   @override
   void initState() {
     super.initState();
-    _loadRoutineForDate(_selectedDate);
+    _initializeUser();
+  }
+
+  /// 사용자 정보 초기화 및 루틴 로드
+  Future<void> _initializeUser() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('로그인이 필요합니다.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      return;
+    }
+    
+    setState(() {
+      _currentChildId = user.uid; // childId는 사용자 UID와 동일
+    });
+    
+    await _loadRoutineForDate(_selectedDate);
   }
 
   /// 선택된 날짜의 루틴 로드
   Future<void> _loadRoutineForDate(DateTime date) async {
+    if (_currentChildId == null) return;
+    
+    setState(() {
+      _isLoadingRoutine = true;
+    });
+    
     try {
-      final childId = 'test_child';
       final dateStr = DateFormat('yyyy-MM-dd').format(date);
+      setState(() {
+        _currentRecId = '${dateStr}_$_currentChildId';
+      });
       
       final todoProvider = Provider.of<TodoProvider>(context, listen: false);
       await todoProvider.loadRoutineRecommendation(
-        childId: childId,
+        childId: _currentChildId!,
         date: dateStr,
       );
     } catch (e) {
       print('❌ [TodoPage] 루틴 로드 실패: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('일정을 불러오는데 실패했습니다: ${e.toString()}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoadingRoutine = false;
+        });
+      }
     }
   }
 
   /// 날짜 변경
   void _changeDate(int days) {
+    final newDate = _selectedDate.add(Duration(days: days));
     setState(() {
-      _selectedDate = _selectedDate.add(Duration(days: days));
+      _selectedDate = newDate;
     });
-    _loadRoutineForDate(_selectedDate);
+    _loadRoutineForDate(newDate);
+  }
+
+  /// 특정 날짜로 이동
+  void _selectDate(DateTime date) {
+    setState(() {
+      _selectedDate = date;
+    });
+    _loadRoutineForDate(date);
   }
 
   /// 현재 날짜 정보 가져오기
@@ -76,26 +136,37 @@ class _TodoPageState extends State<TodoPage> {
 
   /// AI 루틴 추천 받기 (하루 일정 생성)
   Future<void> _requestRoutineRecommendation() async {
+    if (_currentChildId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('로그인이 필요합니다.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+    
     setState(() => _isLoading = true);
     
     try {
-      // TODO: 실제 childId를 가져와야 함 (현재는 테스트용)
-      final childId = 'test_child';
       final date = DateFormat('yyyy-MM-dd').format(_selectedDate);
       
       // AI 루틴 추천 호출
-      final repo = TodoAiRepo();
-      final result = await repo.recommendRoutine(
-        childId: childId,
+      final result = await _todoAiRepo.recommendRoutine(
+        childId: _currentChildId!,
         date: date,
       );
       
       print('✅ 루틴 추천 받기 성공: ${result['recId']}');
       
+      setState(() {
+        _currentRecId = result['recId'] as String?;
+      });
+      
       // 데이터 로드하여 UI 업데이트
       final todoProvider = Provider.of<TodoProvider>(context, listen: false);
       await todoProvider.loadRoutineRecommendation(
-        childId: childId,
+        childId: _currentChildId!,
         date: date,
       );
       
@@ -119,7 +190,9 @@ class _TodoPageState extends State<TodoPage> {
         );
       }
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
@@ -349,10 +422,13 @@ class _TodoPageState extends State<TodoPage> {
               targetDate.month == _selectedDate.month &&
               targetDate.day == _selectedDate.day;
 
-          return CalendarDayItem(
-            date: date,
-            week: week,
-            isSelected: isSelected,
+          return GestureDetector(
+            onTap: () => _selectDate(targetDate),
+            child: CalendarDayItem(
+              date: date,
+              week: week,
+              isSelected: isSelected,
+            ),
           );
         }),
       ),
@@ -445,30 +521,196 @@ class _TodoPageState extends State<TodoPage> {
           ),
           const SizedBox(width: 8),
           // 필터 아이콘
-          IconButton(
-            icon: const Icon(Icons.more_vert, size: 20, color: Palette.greyText),
-            onPressed: () {
-              // 필터 메뉴 표시
-            },
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.filter_list, size: 20, color: Palette.greyText),
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(),
+            onSelected: (value) {
+              setState(() {
+                if (value == 'all') {
+                  _filterStatus = null;
+                } else {
+                  _filterStatus = value;
+                }
+              });
+            },
+            itemBuilder: (context) => [
+              PopupMenuItem(
+                value: 'all',
+                child: Row(
+                  children: [
+                    Icon(
+                      _filterStatus == null ? Icons.check : null,
+                      size: 16,
+                      color: Palette.mainRed,
+                    ),
+                    const SizedBox(width: 8),
+                    const Text('전체'),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'completed',
+                child: Row(
+                  children: [
+                    Icon(
+                      _filterStatus == 'completed' ? Icons.check : null,
+                      size: 16,
+                      color: Palette.mainRed,
+                    ),
+                    const SizedBox(width: 8),
+                    const Text('완료된 일'),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'pending',
+                child: Row(
+                  children: [
+                    Icon(
+                      _filterStatus == 'pending' ? Icons.check : null,
+                      size: 16,
+                      color: Palette.mainRed,
+                    ),
+                    const SizedBox(width: 8),
+                    const Text('미완료 일'),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  void _showCompletionPopup(String title) {
-    TodoCompletionPopup.show(
-      context,
-      title: title,
-      onConfirm: () {
-        // TODO: Firestore에 완료 상태 업데이트
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('완료되었습니다!')),
+  /// 루틴 완료 처리
+  Future<void> _completeRoutineItem(Map<String, dynamic> item, int itemIndex) async {
+    if (_currentChildId == null || _currentRecId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('로그인이 필요합니다.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    final title = item['title'] as String? ?? '';
+    final time = item['time'] as String? ?? '';
+    final currentDone = item['done'] as bool? ?? false;
+    final newDone = !currentDone;
+
+    // 완료 팝업 표시 (완료하는 경우만)
+    if (newDone) {
+      TodoCompletionPopup.show(
+        context,
+        title: title,
+        onConfirm: () async {
+          await _updateRoutineCompletion(item, itemIndex, newDone, time);
+        },
+      );
+    } else {
+      // 미완료로 변경하는 경우 바로 처리
+      await _updateRoutineCompletion(item, itemIndex, newDone, time);
+    }
+  }
+
+  /// 루틴 완료 상태 업데이트 및 포인트 적립
+  Future<void> _updateRoutineCompletion(
+    Map<String, dynamic> item,
+    int itemIndex,
+    bool completed,
+    String time,
+  ) async {
+    if (_currentChildId == null || _currentRecId == null) return;
+
+    try {
+      final dateStr = DateFormat('yyyy-MM-dd').format(_selectedDate);
+      
+      // Provider에서 완료 상태 업데이트
+      final todoProvider = Provider.of<TodoProvider>(context, listen: false);
+      todoProvider.toggleRoutineItemDone(itemIndex);
+
+      // Firestore에 완료 상태 저장 (루틴인 경우만)
+      if (item['isRoutine'] == true) {
+        await _routineRepo.updateRoutineItemCompletion(
+          childId: _currentChildId!,
+          date: dateStr,
+          itemIndex: itemIndex,
+          completed: completed,
         );
-      },
-    );
+
+        // 포인트 적립 (완료하는 경우만)
+        if (completed) {
+          final user = FirebaseAuth.instance.currentUser;
+          if (user != null) {
+            try {
+              final result = await _todoAiRepo.checkRoutine(
+                recId: _currentRecId!,
+                time: time,
+                completed: completed,
+                userId: user.uid,
+              );
+
+              if (mounted) {
+                final addedPoint = result['addedPoint'] as int? ?? 0;
+                final totalPoints = result['totalPoints'] as int? ?? 0;
+                
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('완료되었습니다! +${addedPoint}P (총 ${totalPoints}P)'),
+                    backgroundColor: Palette.mainRed,
+                    duration: const Duration(seconds: 2),
+                  ),
+                );
+              }
+            } catch (e) {
+              print('❌ [TodoPage] 포인트 적립 실패: $e');
+              // 포인트 적립 실패해도 완료 상태는 저장되었으므로 성공 메시지 표시
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('완료되었습니다! (포인트 적립 실패)'),
+                    backgroundColor: Palette.mainRed,
+                  ),
+                );
+              }
+            }
+          }
+        } else {
+          // 미완료로 변경한 경우
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('미완료로 변경되었습니다.'),
+                backgroundColor: Palette.greyText,
+              ),
+            );
+          }
+        }
+      } else {
+        // 일반 투두인 경우
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(completed ? '완료되었습니다!' : '미완료로 변경되었습니다.'),
+              backgroundColor: completed ? Palette.mainRed : Palette.greyText,
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      print('❌ [TodoPage] 완료 상태 업데이트 실패: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('업데이트 실패: ${e.toString()}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _showOrGenerateExplanation(Map<String, dynamic> todo) async {
@@ -580,7 +822,7 @@ class _TodoPageState extends State<TodoPage> {
   Widget _buildScheduleList() {
     return Consumer<TodoProvider>(
       builder: (context, todoProvider, _) {
-        if (_isLoading && todoProvider.routineItems.isEmpty && todoProvider.todos.isEmpty) {
+        if (_isLoadingRoutine && todoProvider.routineItems.isEmpty && todoProvider.todos.isEmpty) {
           return const Center(
             child: Padding(
               padding: EdgeInsets.all(24.0),
@@ -678,12 +920,25 @@ class _TodoPageState extends State<TodoPage> {
         }
 
         // 선택된 부모에 따라 필터링
-        final filteredItems = _selectedParent == 'all'
+        var filteredItems = _selectedParent == 'all'
             ? allItems
             : allItems.where((item) {
                 final parent = item['parent'] as String;
                 return parent == 'all' || parent == _selectedParent;
               }).toList();
+
+        // 완료 상태 필터링
+        if (_filterStatus != null) {
+          filteredItems = filteredItems.where((item) {
+            final done = item['done'] as bool? ?? false;
+            if (_filterStatus == 'completed') {
+              return done;
+            } else if (_filterStatus == 'pending') {
+              return !done;
+            }
+            return true;
+          }).toList();
+        }
 
         // 패키지 ID를 한글 이름으로 변환
         final packageIdToName = {
@@ -751,17 +1006,13 @@ class _TodoPageState extends State<TodoPage> {
                   final itemIndex = packageNames.isNotEmpty ? index - 1 : index;
                   final item = filteredItems[itemIndex];
                   
+                  final itemIndexInAll = allItems.indexOf(item);
+                  
                   return Padding(
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     child: GestureDetector(
-                      onTap: () {
-                        // 완료 상태 토글
-                        todoProvider.toggleRoutineItemDone(
-                          allItems.indexOf(item),
-                        );
-                        _showCompletionPopup(item['title'] as String);
-                      },
-                      child: _buildTodoCard(item),
+                      onTap: () => _completeRoutineItem(item, itemIndexInAll),
+                      child: _buildTodoCard(item, itemIndexInAll),
                     ),
                   );
                 },
@@ -773,7 +1024,7 @@ class _TodoPageState extends State<TodoPage> {
     );
   }
 
-  Widget _buildTodoCard(Map<String, dynamic> item) {
+  Widget _buildTodoCard(Map<String, dynamic> item, int itemIndex) {
     final time = item['time'] as String? ?? '시간 미정';
     final title = item['title'] as String? ?? '';
     final content = item['content'] as String? ?? title;
@@ -880,13 +1131,45 @@ class _TodoPageState extends State<TodoPage> {
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),
                       ),
-                    IconButton(
+                    PopupMenuButton<String>(
                       icon: const Icon(Icons.more_vert, size: 18, color: Palette.greyText),
-                      onPressed: () {
-                        // 추가 옵션 메뉴
-                      },
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
+                      onSelected: (value) {
+                        if (value == 'delete') {
+                          _showDeleteConfirmDialog(item, itemIndex);
+                        } else if (value == 'edit') {
+                          // TODO: 수정 기능 구현
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('수정 기능은 준비 중입니다.')),
+                          );
+                        }
+                      },
+                      itemBuilder: (context) => [
+                        const PopupMenuItem(
+                          value: 'edit',
+                          child: Row(
+                            children: [
+                              Icon(Icons.edit_outlined, size: 18, color: Palette.greyText),
+                              SizedBox(width: 8),
+                              Text('수정'),
+                            ],
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'delete',
+                          child: Row(
+                            children: [
+                              const Icon(Icons.delete_outline, size: 18, color: Colors.red),
+                              const SizedBox(width: 8),
+                              Text(
+                                '삭제',
+                                style: TextStyle(color: Colors.red),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -922,5 +1205,67 @@ class _TodoPageState extends State<TodoPage> {
         ),
       ],
     );
+  }
+
+  /// 삭제 확인 다이얼로그
+  void _showDeleteConfirmDialog(Map<String, dynamic> item, int itemIndex) {
+    final title = item['title'] as String? ?? '';
+    
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('삭제 확인'),
+        content: Text('"$title"을(를) 삭제하시겠습니까?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('취소'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              _deleteRoutineItem(item, itemIndex);
+            },
+            child: const Text(
+              '삭제',
+              style: TextStyle(color: Colors.red),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 루틴 아이템 삭제
+  Future<void> _deleteRoutineItem(Map<String, dynamic> item, int itemIndex) async {
+    try {
+      final todoProvider = Provider.of<TodoProvider>(context, listen: false);
+      
+      // Provider에서 삭제 (루틴 아이템인 경우)
+      if (item['isRoutine'] == true && itemIndex >= 0 && itemIndex < todoProvider.routineItems.length) {
+        todoProvider.removeRoutineItem(itemIndex);
+      } else if (itemIndex >= 0 && itemIndex < todoProvider.todos.length) {
+        todoProvider.removeTodo(itemIndex);
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('삭제되었습니다.'),
+            backgroundColor: Palette.greyText,
+          ),
+        );
+      }
+    } catch (e) {
+      print('❌ [TodoPage] 삭제 실패: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('삭제 실패: ${e.toString()}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
   }
 }

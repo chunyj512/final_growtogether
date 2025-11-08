@@ -236,7 +236,7 @@ class TodoAiRepo {
         '계획에 대한 설명을 생성할 수 없습니다.';
   }
 
-  /// AI 루틴 추천 (recommendRoutine Function 호출)
+  /// AI 루틴 추천 (recommendRoutineV2 Function 호출)
   /// 
   /// 입력:
   /// - childId: 아이 ID
@@ -245,26 +245,71 @@ class TodoAiRepo {
   /// 출력(Map):
   /// - recId: 추천 ID
   /// - items: List<Map> (time, activity, tip)
+  /// - appliedPackages: 적용된 패키지 ID 리스트
   Future<Map<String, dynamic>> recommendRoutine({
     required String childId,
     required String date,
   }) async {
-    print('🔗 [recommendRoutine] 호출 시작');
-    print('   URL: $_functionsBase/recommendRoutine');
+    print('🔗 [recommendRoutine] 호출 시작 (V2)');
+    print('   URL: $_functionsBase/recommendRoutineV2');
     print('   childId: $childId, date: $date');
 
     try {
       final resp = await _callApi(
-        '$_functionsBase/recommendRoutine',
+        '$_functionsBase/recommendRoutineV2',
         {'childId': childId, 'date': date},
       );
 
       final body = jsonDecode(resp.body) as Map<String, dynamic>;
-      print('✅ [recommendRoutine] 성공: recId=${body['recId']}, items=${body['items']?.length ?? 0}개');
+      print('✅ [recommendRoutine] 성공 (V2): recId=${body['recId']}, items=${body['items']?.length ?? 0}개');
+      print('📦 [recommendRoutine] appliedPackages: ${body['appliedPackages']}');
       
       return body;
     } catch (e) {
-      print('❌ [recommendRoutine] 에러: $e');
+      print('❌ [recommendRoutine] 에러 (V2): $e');
+      rethrow;
+    }
+  }
+
+  /// 루틴 완료 체크 및 포인트 적립
+  /// 
+  /// 입력:
+  /// - recId: 루틴 추천 ID (예: "2025-06-15_test_child")
+  /// - time: 루틴 시간 (예: "09:00")
+  /// - completed: 완료 여부
+  /// - userId: 사용자 ID
+  /// 
+  /// 출력(Map):
+  /// - ok: 성공 여부
+  /// - addedPoint: 적립된 포인트
+  /// - totalPoints: 총 포인트
+  Future<Map<String, dynamic>> checkRoutine({
+    required String recId,
+    required String time,
+    required bool completed,
+    required String userId,
+  }) async {
+    print('🔗 [checkRoutine] 호출 시작');
+    print('   URL: $_functionsBase/checkRoutine');
+    print('   recId: $recId, time: $time, completed: $completed, userId: $userId');
+
+    try {
+      final resp = await _callApi(
+        '$_functionsBase/checkRoutine',
+        {
+          'recId': recId,
+          'time': time,
+          'completed': completed,
+          'userId': userId,
+        },
+      );
+
+      final body = jsonDecode(resp.body) as Map<String, dynamic>;
+      print('✅ [checkRoutine] 성공: addedPoint=${body['addedPoint']}, totalPoints=${body['totalPoints']}');
+      
+      return body;
+    } catch (e) {
+      print('❌ [checkRoutine] 에러: $e');
       rethrow;
     }
   }

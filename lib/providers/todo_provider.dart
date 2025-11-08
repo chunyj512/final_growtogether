@@ -30,6 +30,14 @@ class TodoProvider with ChangeNotifier {
     }
   }
 
+  /// 루틴 아이템 삭제
+  void removeRoutineItem(int index) {
+    if (index >= 0 && index < _routineItems.length) {
+      _routineItems.removeAt(index);
+      notifyListeners();
+    }
+  }
+
   /// 투두의 설명 업데이트
   void updateTodoDetails(int index, Map<String, dynamic> details) {
     if (index >= 0 && index < _todos.length) {
