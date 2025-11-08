@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../data/package_data.dart';
 import '../theme/palette.dart';
 import '../theme/fonts.dart';
@@ -16,12 +17,78 @@ class _PackageSelectionScreenState extends State<PackageSelectionScreen> {
   final Set<String> _selectedPackages = {};
   String? _appliedPackage;
   bool _isSaving = false;
+  bool _isLoading = true;
 
   final Map<String, List<String>> _packageCategories = {
     '양육 철학 패키지': ['몬테소리 팩', '애착 육아 팩', '자율 존중 팩'],
     '생활 & 상황 맞춤 패키지': ['맞벌이 부모 팩', '워킹맘&대디 팩', '조부모 돌봄 팩'],
     '문제 해결 & 특수 상황 팩': ['편식 해결 팩', '분리 불안 팩', '발달 지연 케어 팩'],
   };
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCurrentPackages();
+  }
+
+  /// ID를 패키지 이름으로 변환
+  String _getPackageName(String packageId) {
+    const map = {
+      'montessori': '몬테소리 팩',
+      'attachment': '애착 육아 팩',
+      'autonomy': '자율 존중 팩',
+      'working_parent': '맞벌이 부모 팩',
+      'working_mom_dad': '워킹맘&대디 팩',
+      'grandparents': '조부모 돌봄 팩',
+      'picky_eating': '편식 해결 팩',
+      'separation_anxiety': '분리 불안 팩',
+      'development_delay': '발달 지연 케어 팩',
+    };
+    return map[packageId] ?? '';
+  }
+
+  /// 현재 선택된 패키지 로드
+  Future<void> _loadCurrentPackages() async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) {
+      setState(() {
+        _isLoading = false;
+      });
+      return;
+    }
+
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('children')
+          .doc(uid)
+          .get();
+
+      if (doc.exists && doc.data() != null) {
+        final selectedPackageIds = doc.data()!['selectedPackages'] as List<dynamic>? ?? [];
+        final packageNames = selectedPackageIds
+            .map((id) => _getPackageName(id.toString()))
+            .where((name) => name.isNotEmpty)
+            .toSet();
+
+        setState(() {
+          _selectedPackages.addAll(packageNames);
+          if (packageNames.isNotEmpty) {
+            _appliedPackage = packageNames.first;
+          }
+          _isLoading = false;
+        });
+      } else {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      print('패키지 로드 실패: $e');
+      setState(() {
+        _isLoading = false;
+      });
+    }
+  }
 
   /// 패키지 이름을 ID로 변환
   String _getPackageId(String packageName) {
@@ -48,6 +115,11 @@ class _PackageSelectionScreenState extends State<PackageSelectionScreen> {
     });
 
     try {
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid == null) {
+        throw Exception('로그인이 필요합니다');
+      }
+
       // 패키지 이름을 ID로 변환
       final packageIds = _selectedPackages
           .map((name) => _getPackageId(name))
@@ -58,16 +130,28 @@ class _PackageSelectionScreenState extends State<PackageSelectionScreen> {
         throw Exception('유효한 패키지가 없습니다.');
       }
 
-      // TODO: 실제 childId를 가져와야 함 (현재는 테스트용)
-      const childId = 'test_child';
+      print('패키지 저장 시작: uid=$uid, packages=$packageIds');
 
-      // Firestore에 저장
-      await FirebaseFirestore.instance
-          .collection('children')
-          .doc(childId)
-          .update({
-        'selectedPackages': packageIds,
-      });
+      // Firestore 문서 존재 여부 확인
+      final docRef = FirebaseFirestore.instance.collection('children').doc(uid);
+      final docSnapshot = await docRef.get();
+
+      if (docSnapshot.exists) {
+        // 문서가 존재하면 업데이트
+        await docRef.update({
+          'selectedPackages': packageIds,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+        print('기존 문서 업데이트 완료');
+      } else {
+        // 문서가 없으면 생성
+        await docRef.set({
+          'selectedPackages': packageIds,
+          'createdAt': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+        print('새 문서 생성 완료');
+      }
 
       print('✅ 패키지 저장 완료: $packageIds');
 
@@ -80,8 +164,9 @@ class _PackageSelectionScreenState extends State<PackageSelectionScreen> {
           ),
         );
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
       print('❌ 패키지 저장 실패: $e');
+      print('스택 트레이스: $stackTrace');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -174,6 +259,23 @@ class _PackageSelectionScreenState extends State<PackageSelectionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isLoading) {
+      return Scaffold(
+        backgroundColor: Palette.background,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_ios, color: Palette.black),
+            onPressed: () => Navigator.pop(context),
+          ),
+        ),
+        body: const Center(
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: Palette.background,
       appBar: AppBar(

@@ -31,7 +31,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   DateTime? childBirthDate;
   String? childGender;
   String? childFeature;
-  String? appliedPackage = '맞벌이 부모 팩'; // 현재 적용된 팩 (임시 데이터)
+  List<String> selectedPackages = []; // 선택된 패키지 목록
   int points = 340; // 보유 포인트 (임시 데이터)
   final AuthService _authService = AuthService();
 
@@ -81,6 +81,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               }
               childFeature = '${ageMonth}개월';
             }
+            // 선택된 패키지 로드
+            final packageIds = childData['selectedPackages'] as List<dynamic>? ?? [];
+            selectedPackages = packageIds.map((id) => _getPackageName(id.toString())).where((name) => name.isNotEmpty).toList();
           });
         }
       } catch (e) {
@@ -152,7 +155,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SizedBox(height: 16),
             // 확장팩 관리 카드
-            _buildPackageCard(appliedPackage),
+            _buildPackageCard(selectedPackages.isNotEmpty ? selectedPackages.first : null),
             const SizedBox(height: 16),
             // 포인트/프리미엄 카드
             _buildPointsCard(points),
@@ -655,6 +658,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     throw Exception('로그인이 필요합니다');
                   }
 
+                  print('아이 정보 저장 시작: uid=$uid');
+
                   // 나이 계산
                   final now = DateTime.now();
                   int ageMonth = 0;
@@ -665,15 +670,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ageMonth--;
                     }
                   }
+                  print('계산된 나이: ${ageMonth}개월');
 
-                  // Firestore 업데이트
-                  await FirebaseFirestore.instance.collection('children').doc(uid).update({
+                  // Firestore 문서 존재 여부 확인
+                  final docRef = FirebaseFirestore.instance.collection('children').doc(uid);
+                  final docSnapshot = await docRef.get();
+                  
+                  final updateData = {
                     'name': nameController.text.trim(),
                     'birthDate': Timestamp.fromDate(selectedBirthDate!),
                     'ageMonth': ageMonth,
                     if (selectedGender != null) 'gender': selectedGender,
                     'updatedAt': FieldValue.serverTimestamp(),
-                  });
+                  };
+
+                  if (docSnapshot.exists) {
+                    // 문서가 존재하면 업데이트
+                    print('기존 문서 업데이트');
+                    await docRef.update(updateData);
+                  } else {
+                    // 문서가 없으면 생성
+                    print('새 문서 생성');
+                    await docRef.set({
+                      ...updateData,
+                      'activeTags': [],
+                      'selectedPackages': [],
+                      'createdAt': FieldValue.serverTimestamp(),
+                    });
+                  }
+
+                  print('아이 정보 저장 완료');
 
                   if (context.mounted) {
                     Navigator.of(context).pop();
@@ -685,7 +711,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     );
                   }
-                } catch (e) {
+                } catch (e, stackTrace) {
+                  print('아이 정보 저장 실패: $e');
+                  print('스택 트레이스: $stackTrace');
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
@@ -714,6 +742,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
     );
+  }
+
+  /// 패키지 ID를 이름으로 변환
+  String _getPackageName(String packageId) {
+    const map = {
+      'montessori': '몬테소리 팩',
+      'attachment': '애착 육아 팩',
+      'autonomy': '자율 존중 팩',
+      'working_parent': '맞벌이 부모 팩',
+      'working_mom_dad': '워킹맘&대디 팩',
+      'grandparents': '조부모 돌봄 팩',
+      'picky_eating': '편식 해결 팩',
+      'separation_anxiety': '분리 불안 팩',
+      'development_delay': '발달 지연 케어 팩',
+    };
+    return map[packageId] ?? '';
   }
 
   Widget _buildPackageCard(String? packageName) {
@@ -750,7 +794,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     BottomUpPageRoute(page: const PackageSelectionScreen()),
                   ).then((_) {
                     // 패키지 선택 후 업데이트
-                    setState(() {});
+                    _loadUserData();
                   });
                 },
                 style: OutlinedButton.styleFrom(

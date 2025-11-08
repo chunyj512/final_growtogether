@@ -3,6 +3,7 @@ import 'dart:ui' as ui; // 전역 에러 핸들러용
 
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart'; // kIsWeb
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -124,6 +125,17 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Grow Together',
+      // 로케일 설정
+      locale: const Locale('ko', 'KR'),
+      supportedLocales: const [
+        Locale('ko', 'KR'),
+        Locale('en', 'US'),
+      ],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       // 인증 상태에 따라 자동으로 화면 전환
       home: const AuthGate(),
       // 개발 모드로 직접 HomePage로 가려면 아래 주석 해제
