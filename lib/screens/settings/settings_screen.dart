@@ -32,6 +32,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String? childGender;
   String? childFeature;
   List<String> selectedPackages = []; // 선택된 패키지 목록
+  List<String> activeTags = []; // 아이 관심 태그
+  String? sleepPattern; // 수면 패턴
   int points = 340; // 보유 포인트 (임시 데이터)
   final AuthService _authService = AuthService();
 
@@ -84,6 +86,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             // 선택된 패키지 로드
             final packageIds = childData['selectedPackages'] as List<dynamic>? ?? [];
             selectedPackages = packageIds.map((id) => _getPackageName(id.toString())).where((name) => name.isNotEmpty).toList();
+            
+            // activeTags 로드
+            final tags = childData['activeTags'] as List<dynamic>? ?? [];
+            activeTags = tags.map((tag) => tag.toString()).toList();
+            
+            // sleepPattern 로드
+            sleepPattern = childData['sleepPattern'] as String?;
           });
         }
       } catch (e) {
@@ -535,6 +544,65 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
             ],
+          // activeTags 표시
+          if (activeTags.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: activeTags.map((tag) {
+                final tagNames = {
+                  'play': '놀이',
+                  'outdoor': '야외 활동',
+                  'language': '언어 발달',
+                  'motor': '운동 발달',
+                  'social': '사회성',
+                  'cognitive': '인지 발달',
+                  'creative': '창의성',
+                  'music': '음악',
+                  'reading': '독서',
+                  'sensory': '감각 발달',
+                };
+                return Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Palette.mainRed.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    tagNames[tag] ?? tag,
+                    style: TextStyle(
+                      fontFamily: AppFonts.primaryFont,
+                      fontSize: 12,
+                      color: Palette.mainRed,
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
+          // sleepPattern 표시
+          if (sleepPattern != null) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Icon(Icons.bedtime, size: 16, color: Palette.greyText),
+                const SizedBox(width: 4),
+                Text(
+                  sleepPattern == 'early'
+                      ? '일찍 자고 일찍 일어나요'
+                      : sleepPattern == 'late'
+                          ? '늦게 자고 늦게 일어나요'
+                          : '규칙적인 수면 패턴이에요',
+                  style: TextStyle(
+                    fontFamily: AppFonts.primaryFont,
+                    fontSize: 12,
+                    color: Palette.greyText,
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -544,7 +612,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final nameController = TextEditingController(text: childName ?? '');
     DateTime? selectedBirthDate = childBirthDate;
     String? selectedGender = childGender;
+    List<String> selectedTags = List.from(activeTags);
+    String? selectedSleepPattern = sleepPattern;
     bool isSaving = false;
+
+    // 사용 가능한 태그 목록
+    final List<String> availableTags = [
+      'play', 'outdoor', 'language', 'motor', 'social',
+      'cognitive', 'creative', 'music', 'reading', 'sensory',
+    ];
+
+    // 태그 한글 이름 매핑
+    final Map<String, String> tagNames = {
+      'play': '놀이',
+      'outdoor': '야외 활동',
+      'language': '언어 발달',
+      'motor': '운동 발달',
+      'social': '사회성',
+      'cognitive': '인지 발달',
+      'creative': '창의성',
+      'music': '음악',
+      'reading': '독서',
+      'sensory': '감각 발달',
+    };
+
+    // 수면 패턴 옵션
+    final Map<String, String> sleepPatternOptions = {
+      'early': '일찍 자고 일찍 일어나요',
+      'regular': '규칙적인 수면 패턴이에요',
+      'late': '늦게 자고 늦게 일어나요',
+    };
 
     showDialog(
       context: context,
@@ -625,6 +722,69 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     });
                   },
                 ),
+                const SizedBox(height: 24),
+                
+                // 관심 태그
+                const Text(
+                  '아이가 좋아하는 활동 (복수 선택 가능)',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: availableTags.map((tag) {
+                    final isSelected = selectedTags.contains(tag);
+                    return FilterChip(
+                      label: Text(tagNames[tag] ?? tag),
+                      selected: isSelected,
+                      onSelected: (selected) {
+                        setDialogState(() {
+                          if (selected) {
+                            selectedTags.add(tag);
+                          } else {
+                            selectedTags.remove(tag);
+                          }
+                        });
+                      },
+                      selectedColor: Palette.mainRed,
+                      checkmarkColor: Colors.white,
+                      backgroundColor: Colors.grey[200],
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 24),
+                
+                // 수면 패턴
+                const Text(
+                  '아이의 수면 패턴',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  value: selectedSleepPattern,
+                  decoration: const InputDecoration(
+                    labelText: '수면 패턴',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: sleepPatternOptions.entries.map((entry) {
+                    return DropdownMenuItem(
+                      value: entry.key,
+                      child: Text(entry.value),
+                    );
+                  }).toList(),
+                  onChanged: (value) {
+                    setDialogState(() {
+                      selectedSleepPattern = value;
+                    });
+                  },
+                ),
               ],
             ),
           ),
@@ -681,6 +841,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     'birthDate': Timestamp.fromDate(selectedBirthDate!),
                     'ageMonth': ageMonth,
                     if (selectedGender != null) 'gender': selectedGender,
+                    'activeTags': selectedTags,
+                    'sleepPattern': selectedSleepPattern ?? 'regular',
                     'updatedAt': FieldValue.serverTimestamp(),
                   };
 
@@ -693,7 +855,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     print('새 문서 생성');
                     await docRef.set({
                       ...updateData,
-                      'activeTags': [],
                       'selectedPackages': [],
                       'createdAt': FieldValue.serverTimestamp(),
                     });

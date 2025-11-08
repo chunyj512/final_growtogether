@@ -1,114 +1,160 @@
 /**
- * 오버라이드 및 동적 규칙 적용
+ * 오버라이드 및 동적 규칙 적용 (Template → Tag Pool 구조)
  */
 
-import {timeToMin, timeInRange} from './time';
+import {PackageOverride, Slot} from '../types.js';
+import {within} from './time.js';
 
-export interface Slot {
-  slot?: string;
-  time?: string;
-  activity: string;
-  tags?: string[];
-  weight?: number;
-  [key: string]: any;
-}
-
-export interface Override {
-  when: {
-    time?: string;
-    ifTagsAny?: string[];
-  };
-  action: 'replace_or_insert' | 'insert';
-  item: {
-    time: string;
-    activity: string;
-    tags?: string[];
-    tip?: string;
-  };
-}
-
-export interface DynamicRule {
-  if: string;
-  then: string;
-}
-
-export interface Context {
-  eveningWindowShort?: boolean;
-  weatherBad?: boolean;
-  [key: string]: any;
-}
-
-export function applyOverrides(
-  slots: Slot[],
-  overrides: Override[],
-  context: Context
-): Slot[] {
-  if (!overrides || overrides.length === 0) {
-    return sortSlotsByTime(slots);
+export function applyOverrides(slots: Slot[], overrides: PackageOverride[]) {
+  // 이미 사용된 활동 추적 (중복 방지)
+  const usedActivities = new Set<string>();
+  
+  // 먼저 이미 채워진 활동들을 수집
+  for (const slot of slots) {
+    if (slot.activity) {
+      usedActivities.add(slot.activity);
+    }
   }
+  
+  for (const ov of overrides) {
+    const {when, item, action} = ov;
+    
+    // 이미 사용된 활동이면 스킵 (중복 방지)
+    if (usedActivities.has(item.activity)) {
+      console.debug(`[applyOverrides] 중복 활동 스킵: ${item.activity}`);
+      continue;
+}
 
-  const result: Slot[] = [...slots];
-  const inserted = new Set<string>();
+    // 기존 슬롯에 매칭되는지 확인
+    let matched = false;
+    for (const slot of slots) {
+      const timeOk = when.time ? within(slot.time, when.time) : true;
+      const tagOk =
+        when.ifTagsAny ? when.ifTagsAny.some(t => slot.tags.includes(t)) : true;
 
-  for (const override of overrides) {
-    const {when, action, item} = override;
-    if (!when || !item) continue;
-
-    if (when.time) {
-      const itemTime = item.time || '12:00';
-      if (!timeInRange(itemTime, when.time)) continue;
+      if (timeOk && tagOk) {
+        matched = true;
+        if (action === 'replace_or_insert') {
+          slot.activity = item.activity;
+          slot.tags = item.tags;
+          slot.tip = item.tip;
+          slot.__source = 'package';
+          usedActivities.add(item.activity);
+        } else if (action === 'insert') {
+          if (!slot.activity) {
+            slot.activity = item.activity;
+            slot.tags = item.tags;
+            slot.tip = item.tip;
+            slot.__source = 'package';
+            usedActivities.add(item.activity);
+}
+        }
+        break; // 한 슬롯에만 적용
+      }
     }
-
-    if (when.ifTagsAny && when.ifTagsAny.length > 0) {
-      const slotHasTag = result.some((s) =>
-        (s.tags || []).some((t) => when.ifTagsAny!.includes(t))
-      );
-      if (!slotHasTag) continue;
+    
+    // insert 액션이고 매칭된 슬롯이 없으면 새 슬롯 추가
+    if (!matched && action === 'insert' && item.time) {
+      slots.push({
+        time: item.time,
+        tags: item.tags,
+        activity: item.activity,
+        tip: item.tip,
+        __source: 'package',
+      });
+      usedActivities.add(item.activity);
     }
+  }
+}
 
-    if (action === 'replace_or_insert') {
-      const [startTime, endTime] = (when.time || '').split('~');
-      if (startTime && endTime) {
-        const startMin = timeToMin(startTime.trim());
-        const endMin = timeToMin(endTime.trim());
+export function fillFallbacks(
+  slots: Slot[],
+  fallbackActivities: Record<string, Array<{ activity: string; tip?: string }>>
+) {
+  let filledCount = 0;
+  let emptyCount = 0;
+  
+  // 이미 사용된 활동 추적 (중복 방지)
+  const usedActivities = new Set<string>();
+  
+  // 먼저 이미 채워진 활동들을 수집
+  for (const slot of slots) {
+    if (slot.activity) {
+      usedActivities.add(slot.activity);
+    }
+  }
+  
+  for (const slot of slots) {
+    if (slot.activity) continue;
+    
+    let filled = false;
+    // 슬롯의 모든 태그를 순회하며 fallback 찾기
+    for (const tag of slot.tags) {
+      const list = fallbackActivities[tag];
+      if (list && list.length) {
+        // 이미 사용되지 않은 활동만 필터링
+        const available = list.filter(item => !usedActivities.has(item.activity));
         
-        const idx = result.findIndex((s) => {
-          const sTime = s.slot || s.time || '12:00';
-          const sMin = timeToMin(sTime);
-          return sMin >= startMin && sMin <= endMin;
-        });
-
-        if (idx >= 0) {
-          result[idx] = {...item, tags: item.tags || []};
-        } else if (!inserted.has(item.time)) {
-          result.push({...item, tags: item.tags || []});
-          inserted.add(item.time);
+        if (available.length > 0) {
+          const pick = available[Math.floor(Math.random() * available.length)];
+          slot.activity = pick.activity;
+          slot.tip = pick.tip;
+          slot.__source = 'template';
+          usedActivities.add(pick.activity);
+          filled = true;
+          filledCount++;
+          break;
+        } else {
+          // 사용 가능한 활동이 없으면 전체 목록에서 선택 (중복 허용)
+          const pick = list[Math.floor(Math.random() * list.length)];
+          slot.activity = pick.activity;
+          slot.tip = pick.tip;
+          slot.__source = 'template';
+          filled = true;
+          filledCount++;
+          break;
+    }
+      }
+    }
+    
+    // 태그 매칭 실패 시, 기본 fallback 시도
+    if (!filled) {
+      // 일반적인 태그들로 fallback 시도
+      const commonTags = ['play', 'care', 'meal', 'sleep', 'bonding'];
+      for (const tag of commonTags) {
+        const list = fallbackActivities[tag];
+        if (list && list.length) {
+          // 이미 사용되지 않은 활동만 필터링
+          const available = list.filter(item => !usedActivities.has(item.activity));
+          
+          if (available.length > 0) {
+            const pick = available[Math.floor(Math.random() * available.length)];
+            slot.activity = pick.activity;
+            slot.tip = pick.tip;
+            slot.__source = 'template';
+            usedActivities.add(pick.activity);
+            filled = true;
+            filledCount++;
+            break;
+          } else {
+            // 사용 가능한 활동이 없으면 전체 목록에서 선택 (중복 허용)
+            const pick = list[Math.floor(Math.random() * list.length)];
+            slot.activity = pick.activity;
+            slot.tip = pick.tip;
+            slot.__source = 'template';
+            filled = true;
+            filledCount++;
+            break;
+          }
         }
       }
-    } else if (action === 'insert' && !inserted.has(item.time)) {
-      result.push({...item, tags: item.tags || []});
-      inserted.add(item.time);
+    }
+    
+    if (!filled) {
+      emptyCount++;
+      console.warn(`[fillFallbacks] 활동을 찾을 수 없는 슬롯: time=${slot.time}, tags=${slot.tags.join(',')}`);
     }
   }
-
-  return sortSlotsByTime(result);
+  
+  console.debug(`[fillFallbacks] 완료: ${filledCount}개 채움, ${emptyCount}개 빈 슬롯, 사용된 활동: ${usedActivities.size}개`);
 }
-
-export function applyDynamicRules(
-  slots: Slot[],
-  rules: DynamicRule[],
-  context: Context
-): Slot[] {
-  if (!rules || rules.length === 0) return slots;
-  console.debug(`[applyDynamicRules] ${rules.length}개 규칙 적용 (골격만)`);
-  return slots;
-}
-
-function sortSlotsByTime(slots: Slot[]): Slot[] {
-  return slots.sort((a, b) => {
-    const aTime = a.slot || a.time || '00:00';
-    const bTime = b.slot || b.time || '00:00';
-    return timeToMin(aTime) - timeToMin(bTime);
-  });
-}
-

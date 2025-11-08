@@ -5,7 +5,6 @@
 
 // 루틴 관련 핸들러
 const routineHandlers = require('./handlers/routineHandler');
-exports.recommendRoutine = routineHandlers.recommendRoutine;
 exports.checkRoutine = routineHandlers.checkRoutine;
 
 // 일기 관련 핸들러

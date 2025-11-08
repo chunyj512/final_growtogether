@@ -2,10 +2,7 @@
  * 루틴 관련 HTTP 핸들러
  */
 const {onRequest} = require('firebase-functions/v2/https');
-const {defineSecret} = require('firebase-functions/params');
 const {db} = require('../config/db');
-const {generateRoutineRecommendation} = require('../services/routineService');
-const {OPENAI_API_KEY_SECRET} = require('../services/openaiService');
 const admin = require('firebase-admin');
 
 /**
@@ -16,35 +13,6 @@ function setCorsHeaders(res) {
   res.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 }
-
-/**
- * AI 루틴 추천 핸들러
- */
-exports.recommendRoutine = onRequest(
-  {
-    cors: true,
-    region: 'asia-northeast3',
-    secrets: [OPENAI_API_KEY_SECRET],
-  },
-  async (req, res) => {
-    setCorsHeaders(res);
-
-    if (req.method === 'OPTIONS') return res.status(204).send('');
-
-    try {
-      const {childId, date} = req.body;
-      if (!childId || !date) {
-        return res.status(400).json({error: 'childId and date are required'});
-      }
-
-      const result = await generateRoutineRecommendation(childId, date);
-      res.json(result);
-    } catch (err) {
-      console.error('🔥 recommendRoutine error:', err);
-      res.status(500).json({error: err.message});
-    }
-  }
-);
 
 /**
  * 루틴 체크 + 포인트 적립 핸들러
