@@ -65,8 +65,7 @@ lib/
 │   └── ...
 ├── services/                    # 비즈니스 로직
 │   ├── auth_service.dart       # 인증
-│   ├── gpt_service.dart        # GPT API 연동
-│   └── assignment_engine.dart # 할당 엔진
+│   └── gpt_service.dart        # GPT API 연동
 ├── models/                      # 데이터 모델
 │   ├── user.dart               # 사용자 모델
 │   ├── calendar_event.dart     # 캘린더 이벤트

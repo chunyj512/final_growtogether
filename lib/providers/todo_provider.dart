@@ -2,19 +2,19 @@ import 'package:flutter/material.dart';
 import '../repos/routine_repo.dart';
 
 class TodoProvider with ChangeNotifier {
-  // ✅ title, time을 포함한 Map 리스트로 변경
-  final List<Map<String, String>> _todos = [];
+  // ✅ title, time, details를 포함한 Map 리스트로 변경
+  final List<Map<String, dynamic>> _todos = [];
   
   // 루틴 추천 아이템들 (TodoPage에서 사용)
   List<Map<String, dynamic>> _routineItems = [];
   
   final RoutineRepo _routineRepo = RoutineRepo();
 
-  List<Map<String, String>> get todos => List.unmodifiable(_todos);
+  List<Map<String, dynamic>> get todos => List.unmodifiable(_todos);
   List<Map<String, dynamic>> get routineItems => List.unmodifiable(_routineItems);
 
-  // ✅ Map 구조로 todo 추가
-  void addTodo(Map<String, String> todo) {
+  // ✅ Map 구조로 todo 추가 (설명 데이터 포함 가능)
+  void addTodo(Map<String, dynamic> todo) {
     _todos.add(todo);
     notifyListeners();
   }
@@ -26,9 +26,21 @@ class TodoProvider with ChangeNotifier {
     }
   }
 
-  void clearTodos() {
-    _todos.clear();
-    notifyListeners();
+  /// 투두의 설명 업데이트
+  void updateTodoDetails(int index, Map<String, dynamic> details) {
+    if (index >= 0 && index < _todos.length) {
+      _todos[index]['details'] = details;
+      notifyListeners();
+    }
+  }
+
+  /// 투두의 설명 업데이트 (제목으로 찾기)
+  void updateTodoDetailsByTitle(String title, Map<String, dynamic> details) {
+    final index = _todos.indexWhere((todo) => todo['title'] == title);
+    if (index >= 0) {
+      _todos[index]['details'] = details;
+      notifyListeners();
+    }
   }
 
   /// 루틴 추천 데이터 로드

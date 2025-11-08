@@ -14,6 +14,7 @@ import '../widgets/todo_completion_popup.dart';
 import 'activity_detail_modal.dart';
 import '../providers/todo_provider.dart';
 import '../repos/todo_ai_repo.dart';
+import 'task_detail_page.dart';
 
 class TodoPage extends StatefulWidget {
   const TodoPage({super.key});
@@ -25,6 +26,7 @@ class TodoPage extends StatefulWidget {
 class _TodoPageState extends State<TodoPage> {
   String _selectedParent = 'all'; // 'all', 'mom', 'dad'
   bool _isLoading = false;
+  final TodoAiRepo _todoAiRepo = TodoAiRepo();
   
   @override
   void initState() {
@@ -375,6 +377,61 @@ class _TodoPageState extends State<TodoPage> {
     );
   }
 
+  Future<void> _showOrGenerateExplanation(Map<String, dynamic> todo) async {
+    final title = todo['title'] as String? ?? '';
+    final details = todo['details'] as Map<String, dynamic>?;
+    
+    // 설명이 있으면 바로 보기
+    if (details != null) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => TaskDetailPage(
+            taskTitle: title,
+            details: details,
+          ),
+        ),
+      );
+      return;
+    }
+    
+    // 설명이 없으면 생성
+    setState(() => _isLoading = true);
+    
+    try {
+      final newDetails = await _todoAiRepo.explainTaskDetailed(task: title);
+      
+      // 설명 업데이트
+      final todoProvider = context.read<TodoProvider>();
+      todoProvider.updateTodoDetailsByTitle(title, newDetails);
+      
+      if (mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => TaskDetailPage(
+              taskTitle: title,
+              details: newDetails,
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('설명 생성 실패: ${e.toString()}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+
   void _showActivityDetail(BuildContext context, Map<String, dynamic> item) {
     // activityDetails가 있으면 모달 표시
     final activityDetails = item['activityDetails'] as Map<String, dynamic>?;
@@ -395,7 +452,7 @@ class _TodoPageState extends State<TodoPage> {
   Widget _buildScheduleList() {
     return Consumer<TodoProvider>(
       builder: (context, todoProvider, _) {
-        if (_isLoading) {
+        if (_isLoading && todoProvider.routineItems.isEmpty && todoProvider.todos.isEmpty) {
           return const Center(
             child: Padding(
               padding: EdgeInsets.all(24.0),
@@ -404,8 +461,30 @@ class _TodoPageState extends State<TodoPage> {
           );
         }
 
-        // Firestore에서 로드한 루틴 추천 데이터 사용
-        final allItems = todoProvider.routineItems;
+        // Firestore에서 로드한 루틴 추천 데이터와 일반 투두 합치기
+        final routineItems = todoProvider.routineItems.map((item) {
+          return {
+            ...item,
+            'isRoutine': true,
+          };
+        }).toList();
+        
+        final todos = todoProvider.todos.map((todo) {
+          return {
+            'time': todo['time'] as String? ?? '시간 미정',
+            'title': todo['title'] as String? ?? '',
+            'content': todo['title'] as String? ?? '',
+            'hashtags': <String>[],
+            'icon': Icons.check_circle_outline,
+            'color': Colors.white,
+            'done': false,
+            'isPackageActivity': false,
+            'isRoutine': false,
+            'details': todo['details'] as Map<String, dynamic>?,
+          };
+        }).toList();
+        
+        final allItems = [...routineItems, ...todos];
         
         // 루틴 데이터가 없으면 빈 화면 또는 기본 메시지 표시
         if (allItems.isEmpty) {
@@ -500,15 +579,17 @@ class _TodoPageState extends State<TodoPage> {
   }
 
   Widget _buildTodoCard(Map<String, dynamic> item) {
-    final time = item['time'] as String;
-    final title = item['title'] as String;
-    final content = item['content'] as String;
-    final hashtags = item['hashtags'] as List<String>;
-    final icon = item['icon'] as IconData;
-    final color = item['color'] as Color;
+    final time = item['time'] as String? ?? '시간 미정';
+    final title = item['title'] as String? ?? '';
+    final content = item['content'] as String? ?? title;
+    final hashtags = item['hashtags'] as List<String>? ?? [];
+    final icon = item['icon'] as IconData? ?? Icons.check_circle_outline;
+    final color = item['color'] as Color? ?? Colors.white;
     final done = item['done'] as bool? ?? false;
     final isPackageActivity = item['isPackageActivity'] as bool? ?? false;
     final activityDetails = item['activityDetails'] as Map<String, dynamic>?;
+    final details = item['details'] as Map<String, dynamic>?;
+    final isRoutine = item['isRoutine'] as bool? ?? false;
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -569,6 +650,19 @@ class _TodoPageState extends State<TodoPage> {
                         icon: const Icon(Icons.help_outline, size: 20, color: Palette.mainRed),
                         onPressed: () => _showActivityDetail(context, item),
                         tooltip: '상세 보기',
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                      ),
+                    // 일반 투두에 설명 보기/생성 버튼
+                    if (!isRoutine && !isPackageActivity)
+                      IconButton(
+                        icon: Icon(
+                          details != null ? Icons.info_outline : Icons.auto_awesome_outlined,
+                          size: 20,
+                          color: details != null ? Palette.mainRed : Palette.greyText,
+                        ),
+                        onPressed: () => _showOrGenerateExplanation(item),
+                        tooltip: details != null ? '설명 보기' : 'AI 설명 생성',
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),
                       ),

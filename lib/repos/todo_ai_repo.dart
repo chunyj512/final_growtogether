@@ -119,6 +119,197 @@ class TodoAiRepo {
     }
   }
 
+  /// 계획에 대한 상세 설명 생성 (GPT)
+  /// 
+  /// 입력:
+  /// - task: 사용자가 입력한 계획 텍스트
+  /// 
+  /// 출력(Map):
+  /// - category: 카테고리 (예: "몬테소리", "일상", "육아" 등)
+  /// - purpose: 오늘의 목적
+  /// - materials: 준비물
+  /// - method: 진행방법 (번호 목록 형식)
+  /// - conversationExamples: 대화 예시
+  /// - developmentPoints: 발달 포인트 (불릿 형식)
+  /// - recordPoints: 기록 포인트 (불릿 형식)
+  Future<Map<String, dynamic>> explainTaskDetailed({
+    required String task,
+  }) async {
+    print('🔗 [explainTaskDetailed] 호출 시작: task=$task');
+    
+    // 시스템 프롬프트
+    const systemPrompt = '''
+너는 육아 전문가야. 부모가 입력한 계획에 대해 상세하고 실용적인 가이드를 제공해줘.
+
+다음 JSON 형식으로만 답변해줘:
+{
+  "category": "카테고리명 (예: 몬테소리, 일상, 육아 등)",
+  "purpose": "오늘의 목적을 1-2문장으로 설명",
+  "materials": "준비물을 나열 (예: 컵 2개, 물, 스폰지 등)",
+  "method": "진행방법을 번호로 나열 (각 줄은 1. 2. 3. 형식)",
+  "conversationExamples": "아이와 나눌 대화 예시를 따옴표로 구분",
+  "developmentPoints": "발달 포인트를 · 로 구분하여 나열",
+  "recordPoints": "기록 포인트를 · 로 구분하여 나열"
+}
+
+규칙:
+- 육아 맥락에서 실용적이고 구체적으로 작성
+- 따뜻하고 격려하는 톤 유지
+- 각 섹션은 2-3줄 정도로 간결하게
+- 진행방법은 번호 목록 형식 (1. 2. 3.)
+- 발달 포인트와 기록 포인트는 불릿 형식 (·)
+''';
+
+    // 사용자 프롬프트
+    final userPrompt = '다음 계획에 대해 상세 가이드를 작성해줘: $task';
+
+    // Chat Completions 페이로드
+    final payload = {
+      'model': 'gpt-4o-mini',
+      'messages': [
+        {'role': 'system', 'content': systemPrompt},
+        {'role': 'user', 'content': userPrompt},
+      ],
+    };
+
+    // 로컬 개발 환경에서는 Firebase Functions 직접 URL 사용
+    final apiUrl = '$_functionsBase/openaiChat';
+    print('📤 [explainTaskDetailed] API 호출: $apiUrl');
+
+    try {
+      // Firebase Functions 직접 호출
+      final resp = await http.post(
+        Uri.parse(apiUrl),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode(payload),
+      );
+
+      print('📊 [explainTaskDetailed] 응답 상태: ${resp.statusCode}');
+      print('📄 [explainTaskDetailed] 응답 본문: ${resp.body.substring(0, resp.body.length > 500 ? 500 : resp.body.length)}');
+
+      if (resp.statusCode == 429) {
+        throw Exception('OpenAI API 할당량이 초과되었습니다. 잠시 후 다시 시도해주세요.');
+      }
+      
+      if (resp.statusCode == 401) {
+        throw Exception('API 인증에 실패했습니다. 관리자에게 문의해주세요.');
+      }
+
+      if (resp.statusCode < 200 || resp.statusCode >= 300) {
+        try {
+          final errorJson = jsonDecode(resp.body) as Map<String, dynamic>;
+          throw Exception('프록시 오류 ${resp.statusCode}: ${errorJson['error'] ?? resp.body}');
+        } catch (_) {
+          throw Exception('proxy ${resp.statusCode}: ${resp.body}');
+        }
+      }
+
+      // 응답 파싱
+      final body = jsonDecode(resp.body) as Map<String, dynamic>;
+      final content = body['choices']?[0]?['message']?['content']?.toString() ?? '{}';
+
+      print('📝 [explainTaskDetailed] GPT 응답 내용: ${content.substring(0, content.length > 200 ? 200 : content.length)}...');
+
+      // JSON 추출
+      final jsonMatch = RegExp(r'\{[\s\S]*\}').firstMatch(content);
+      final jsonStr = jsonMatch != null ? jsonMatch.group(0)! : content;
+
+      try {
+        final parsed = jsonDecode(jsonStr) as Map<String, dynamic>;
+        print('✅ [explainTaskDetailed] 파싱 성공');
+        return {
+          'category': parsed['category']?.toString() ?? '일상',
+          'purpose': parsed['purpose']?.toString() ?? '',
+          'materials': parsed['materials']?.toString() ?? '',
+          'method': parsed['method']?.toString() ?? '',
+          'conversationExamples': parsed['conversationExamples']?.toString() ?? '',
+          'developmentPoints': parsed['developmentPoints']?.toString() ?? '',
+          'recordPoints': parsed['recordPoints']?.toString() ?? '',
+        };
+      } catch (e) {
+        print('⚠️ [explainTaskDetailed] JSON 파싱 실패: $e');
+        print('📄 파싱 시도한 내용: $jsonStr');
+        // 파싱 실패 시 기본값
+        return {
+          'category': '일상',
+          'purpose': '계획을 통해 아이와 함께 의미있는 시간을 보내요.',
+          'materials': '',
+          'method': '',
+          'conversationExamples': '',
+          'developmentPoints': '',
+          'recordPoints': '',
+        };
+      }
+    } catch (e) {
+      print('❌ [explainTaskDetailed] 에러 발생: $e');
+      rethrow;
+    }
+  }
+
+  /// 계획에 대한 설명 생성 (GPT)
+  /// 
+  /// 입력:
+  /// - task: 사용자가 입력한 계획 텍스트
+  /// 
+  /// 출력(String):
+  /// - explanation: 계획에 대한 설명
+  Future<String> explainTask({
+    required String task,
+  }) async {
+    // 시스템 프롬프트
+    const systemPrompt = '''
+너는 육아 도우미야. 부모가 입력한 계획에 대해 친절하고 실용적인 설명을 제공해줘.
+- 계획의 목적과 중요성을 설명해줘
+- 육아 맥락에서 왜 이 계획이 유용한지 설명해줘
+- 필요하다면 간단한 팁도 제공해줘
+- 따뜻하고 격려하는 톤으로 작성해줘
+- 2-3문장 정도로 간결하게 작성해줘
+''';
+
+    // 사용자 프롬프트
+    final userPrompt = '다음 계획에 대해 설명해줘: $task';
+
+    // Chat Completions 페이로드
+    final payload = {
+      'model': 'gpt-4o-mini',
+      'messages': [
+        {'role': 'system', 'content': systemPrompt},
+        {'role': 'user', 'content': userPrompt},
+      ],
+    };
+
+    // 프록시 호출
+    final resp = await http.post(
+      Uri.parse('$_base/openai/chat'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode(payload),
+    );
+
+    if (resp.statusCode == 429) {
+      throw Exception('OpenAI API 할당량이 초과되었습니다. 잠시 후 다시 시도해주세요.');
+    }
+    
+    if (resp.statusCode == 401) {
+      throw Exception('API 인증에 실패했습니다. 관리자에게 문의해주세요.');
+    }
+
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      try {
+        final errorJson = jsonDecode(resp.body) as Map<String, dynamic>;
+        throw Exception('프록시 오류 ${resp.statusCode}: ${errorJson['error'] ?? resp.body}');
+      } catch (_) {
+        throw Exception('proxy ${resp.statusCode}: ${resp.body}');
+      }
+    }
+
+    // 응답 파싱
+    final body = jsonDecode(resp.body) as Map<String, dynamic>;
+    final content = body['choices']?[0]?['message']?['content']?.toString() ?? 
+        '계획에 대한 설명을 생성할 수 없습니다.';
+    
+    return content;
+  }
+
   /// AI 루틴 추천 (recommendRoutine Function 호출)
   /// 
   /// 입력:
