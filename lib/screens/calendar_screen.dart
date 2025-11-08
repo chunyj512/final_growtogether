@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:table_calendar/table_calendar.dart';
+import 'package:intl/intl.dart';
 import 'package:growtogether/screens/todo_page.dart';
 import 'package:growtogether/screens/home_page.dart';
 import 'package:growtogether/screens/settings_screen.dart';
 import 'package:growtogether/screens/diary_point_confirm_screen.dart';
 import 'package:growtogether/screens/counselor_selection_page.dart';
+import 'package:growtogether/screens/diary_detail_screen.dart';
+import 'package:growtogether/repos/diary_repo.dart';
 import 'package:growtogether/utils/page_transitions.dart';
 
 class CalendarScreen extends StatefulWidget {
@@ -17,11 +20,38 @@ class CalendarScreen extends StatefulWidget {
 class _CalendarScreenState extends State<CalendarScreen> {
   DateTime _focusedDay = DateTime.now();
   DateTime? _selectedDay;
+  final DiaryRepo _diaryRepo = DiaryRepo();
 
   @override
   void initState() {
     super.initState();
     _selectedDay = _focusedDay;
+  }
+
+  /// 날짜 클릭 시 일기 조회
+  Future<void> _onDaySelected(DateTime selectedDay, DateTime focusedDay) async {
+    setState(() {
+      _selectedDay = selectedDay;
+      _focusedDay = focusedDay;
+    });
+
+    // 일기 조회
+    final date = DateFormat('yyyy-MM-dd').format(selectedDay);
+    try {
+      final diary = await _diaryRepo.getDiary(date);
+      if (diary != null && mounted) {
+        // 일기 상세 화면으로 이동
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => DiaryDetailScreen(diaryData: diary),
+          ),
+        );
+      }
+    } catch (e) {
+      print('❌ [CalendarScreen] 일기 조회 실패: $e');
+      // 일기가 없으면 무시 (에러 표시하지 않음)
+    }
   }
 
   @override
@@ -79,10 +109,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
               focusedDay: _focusedDay,
               selectedDayPredicate: (day) => isSameDay(_selectedDay, day),
               onDaySelected: (selectedDay, focusedDay) {
-                setState(() {
-                  _selectedDay = selectedDay;
-                  _focusedDay = focusedDay;
-                });
+                _onDaySelected(selectedDay, focusedDay);
               },
               headerVisible: false,
               calendarStyle: CalendarStyle(
