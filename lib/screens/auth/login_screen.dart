@@ -187,7 +187,7 @@ class _LoginScreenState extends State<LoginScreen> {
       } else {
         // 로그인 성공 - StartScreen으로 돌아가면 AuthGate가 자동으로 HomePage로 이동시킴
         if (mounted) {
-          Navigator.of(context).pop();
+        Navigator.of(context).pop();
         }
       }
     } catch (e) {

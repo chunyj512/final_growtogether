@@ -31,50 +31,50 @@ class DiaryPointConfirmScreen extends StatelessWidget {
           final remainingPoints = currentPoints - requiredPoints;
 
           return Padding(
-            padding: const EdgeInsets.all(24.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'AI 육아 일기 생성하기',
-                  style: TextStyle(
-                    fontFamily: AppFonts.primaryFont,
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                    color: Palette.mainRed,
-                  ),
-                ),
-                const SizedBox(height: 24),
-                Text(
-                  '포인트를 사용할까요?',
-                  style: TextStyle(
-                    fontFamily: AppFonts.primaryFont,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: Palette.black,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '성장 의미 + 내일 조언이 포함돼요.',
-                  style: TextStyle(
-                    fontFamily: AppFonts.primaryFont,
-                    fontSize: 14,
-                    color: Palette.greyText,
-                  ),
-                ),
-                const SizedBox(height: 24),
+        padding: const EdgeInsets.all(24.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'AI 육아 일기 생성하기',
+              style: TextStyle(
+                fontFamily: AppFonts.primaryFont,
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+                color: Palette.mainRed,
+              ),
+            ),
+            const SizedBox(height: 24),
+            Text(
+              '포인트를 사용할까요?',
+              style: TextStyle(
+                fontFamily: AppFonts.primaryFont,
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: Palette.black,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '성장 의미 + 내일 조언이 포함돼요.',
+              style: TextStyle(
+                fontFamily: AppFonts.primaryFont,
+                fontSize: 14,
+                color: Palette.greyText,
+              ),
+            ),
+            const SizedBox(height: 24),
                 // 포인트 사용 안내 카드
-                Container(
+            Container(
                   padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
+              decoration: BoxDecoration(
                     color: Palette.mainRed.withOpacity(0.1),
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
                       color: Palette.mainRed.withOpacity(0.3),
                       width: 1,
                     ),
-                  ),
+              ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -88,12 +88,12 @@ class DiaryPointConfirmScreen extends StatelessWidget {
                           const SizedBox(width: 12),
                           Text(
                             '포인트 사용 안내',
-                            style: TextStyle(
-                              fontFamily: AppFonts.primaryFont,
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: Palette.mainRed,
-                            ),
+                style: TextStyle(
+                  fontFamily: AppFonts.primaryFont,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Palette.mainRed,
+                ),
                           ),
                         ],
                       ),
@@ -151,101 +151,101 @@ class DiaryPointConfirmScreen extends StatelessWidget {
                         ),
                       ],
                     ],
-                  ),
-                ),
-                const SizedBox(height: 16),
+              ),
+            ),
+            const SizedBox(height: 16),
                 // 진행 바
                 if (!isLoading) ...[
-                  Text(
+            Text(
                     '보유: ${currentPoints}P / 필요: ${requiredPoints}P',
-                    style: TextStyle(
-                      fontFamily: AppFonts.primaryFont,
-                      fontSize: 14,
-                      color: Palette.black,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: LinearProgressIndicator(
+              style: TextStyle(
+                fontFamily: AppFonts.primaryFont,
+                fontSize: 14,
+                color: Palette.black,
+              ),
+            ),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
                       value: hasEnoughPoints
                           ? 1.0
                           : currentPoints / requiredPoints,
-                      minHeight: 8,
-                      backgroundColor: Colors.grey[300],
+                minHeight: 8,
+                backgroundColor: Colors.grey[300],
                       valueColor: AlwaysStoppedAnimation<Color>(
                         hasEnoughPoints ? Palette.mainRed : Colors.orange,
                       ),
-                    ),
-                  ),
+              ),
+            ),
                 ],
-                const Spacer(),
-                // 하단 버튼
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.pop(context),
-                        style: OutlinedButton.styleFrom(
-                          side: BorderSide(color: Palette.mainRed),
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: Text(
-                          '나중에 할래요',
-                          style: TextStyle(
-                            fontFamily: AppFonts.primaryFont,
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: Palette.mainRed,
-                          ),
-                        ),
+            const Spacer(),
+            // 하단 버튼
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(context),
+                    style: OutlinedButton.styleFrom(
+                      side: BorderSide(color: Palette.mainRed),
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ElevatedButton(
+                    child: Text(
+                      '나중에 할래요',
+                      style: TextStyle(
+                        fontFamily: AppFonts.primaryFont,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: Palette.mainRed,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton(
                         onPressed: hasEnoughPoints && !isLoading
                             ? () {
-                                Navigator.push(
-                                  context,
-                                  SlidePageRoute(
-                                    page: const DiaryActivitySelectionScreen(),
-                                    direction: SlideDirection.left,
-                                  ),
-                                );
+                    Navigator.push(
+                      context,
+                      SlidePageRoute(
+                        page: const DiaryActivitySelectionScreen(),
+                        direction: SlideDirection.left,
+                      ),
+                    );
                               }
                             : null,
-                        style: ElevatedButton.styleFrom(
+                    style: ElevatedButton.styleFrom(
                           backgroundColor: hasEnoughPoints && !isLoading
                               ? Palette.mainRed
                               : Colors.grey,
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: Text(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: Text(
                           isLoading
                               ? '로딩 중...'
                               : hasEnoughPoints
                                   ? '일기 생성'
                                   : '포인트 부족',
-                          style: TextStyle(
-                            fontFamily: AppFonts.primaryFont,
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                        ),
+                      style: TextStyle(
+                        fontFamily: AppFonts.primaryFont,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ],
             ),
+          ],
+        ),
           );
         },
       ),

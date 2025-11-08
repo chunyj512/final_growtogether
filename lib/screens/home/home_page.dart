@@ -513,15 +513,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        _isLoadingRoutine 
-                            ? '루틴을 불러오는 중...'
-                            : '오늘의 루틴을 생성해보세요',
-                        style: TextStyle(
-                          fontFamily: AppFonts.primaryFont,
+                    _isLoadingRoutine 
+                        ? '루틴을 불러오는 중...'
+                        : '오늘의 루틴을 생성해보세요',
+                    style: TextStyle(
+                      fontFamily: AppFonts.primaryFont,
                           fontSize: 13,
                           color: Palette.greyText,
                         ),
-                      ),
+                    ),
                     ],
                   ),
                 ),
@@ -631,9 +631,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       children: [
                         Text(
                           '지금 하고 있는 루틴',
-                          style: TextStyle(
-                            fontFamily: AppFonts.primaryFont,
-                            fontSize: 14,
+                  style: TextStyle(
+                    fontFamily: AppFonts.primaryFont,
+                    fontSize: 14,
                             fontWeight: FontWeight.w600,
                             color: Palette.mainRed,
                           ),
@@ -669,7 +669,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         fontSize: 13,
                         color: routineTitle.isNotEmpty ? Palette.black : Palette.greyText,
                         fontWeight: routineTitle.isNotEmpty ? FontWeight.w500 : FontWeight.normal,
-                      ),
+                  ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),

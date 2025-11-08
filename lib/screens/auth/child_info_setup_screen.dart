@@ -287,7 +287,7 @@ class _ChildInfoSetupScreenState extends State<ChildInfoSetupScreen> {
           'ageMonth': 0, // 기본값
           'selectedPackages': [], // 기본값
           'createdAt': FieldValue.serverTimestamp(),
-        });
+      });
       }
 
       if (!mounted) return;
@@ -343,7 +343,7 @@ class _ChildInfoSetupScreenState extends State<ChildInfoSetupScreen> {
           'ageMonth': 0, // 기본값
           'selectedPackages': [], // 기본값
           'createdAt': FieldValue.serverTimestamp(),
-        });
+      });
       }
 
       if (!mounted) return;

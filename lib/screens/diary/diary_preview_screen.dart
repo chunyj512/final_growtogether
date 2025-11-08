@@ -33,14 +33,14 @@ class _DiaryPreviewScreenState extends State<DiaryPreviewScreen> {
   bool _isRegenerating = false;
   bool _isSaving = false;
   String _currentDiary = '';
-  int _currentPointsToUse = 30;
+  int _currentPointsToUse = 30; // 항상 30포인트로 고정
   final DiaryRepo _diaryRepo = DiaryRepo();
 
   @override
   void initState() {
     super.initState();
     _currentDiary = _removeDateFromDiary(widget.generatedDiary);
-    _currentPointsToUse = widget.pointsToUse;
+    _currentPointsToUse = 30; // 항상 30포인트로 고정
   }
 
   /// 일기 내용에서 날짜 제거
@@ -82,10 +82,13 @@ class _DiaryPreviewScreenState extends State<DiaryPreviewScreen> {
       final date = DateFormat('yyyy-MM-dd').format(DateTime.now());
 
       print('💾 [DiaryPreviewScreen] 일기 저장 시작');
+      print('   사용할 포인트: ${_currentPointsToUse}P');
 
-      // 포인트 차감
+      // 포인트 차감 (항상 30포인트로 고정)
       final pointsProvider = Provider.of<PointsProvider>(context, listen: false);
-      final pointsResult = await pointsProvider.subtractPoints(_currentPointsToUse);
+      final pointsToDeduct = 30; // 항상 30포인트로 고정
+      print('   실제 차감할 포인트: ${pointsToDeduct}P');
+      final pointsResult = await pointsProvider.subtractPoints(pointsToDeduct);
       
       if (!pointsResult['success']) {
         throw Exception(pointsResult['message'] ?? '포인트 차감에 실패했습니다.');
@@ -98,7 +101,7 @@ class _DiaryPreviewScreenState extends State<DiaryPreviewScreen> {
         selectedActivities: widget.selectedActivities,
         additionalNote: widget.additionalNote,
         selectedTags: widget.selectedTags,
-        pointsUsed: _currentPointsToUse,
+        pointsUsed: 30, // 항상 30포인트로 고정
       );
 
       print('✅ [DiaryPreviewScreen] 일기 저장 성공');
@@ -181,7 +184,7 @@ class _DiaryPreviewScreenState extends State<DiaryPreviewScreen> {
           _isRegenerating = false;
           _regenerateCount++;
           _currentDiary = _removeDateFromDiary(result['preview'] as String? ?? '');
-          _currentPointsToUse = result['pointsToUse'] as int? ?? 30;
+          _currentPointsToUse = 30; // 항상 30포인트로 고정
         });
 
         ScaffoldMessenger.of(context).showSnackBar(

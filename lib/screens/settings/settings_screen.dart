@@ -16,7 +16,6 @@ import '../calendar/calendar_screen.dart';
 import '../todo/todo_page.dart';
 import '../counselor/counselor_selection_page.dart';
 import '../partner/connect_partner_screen.dart';
-import '../points/points_history_screen.dart';
 import '../auth/login_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -45,7 +44,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.initState();
     // 비동기 데이터 로드는 화면이 빌드된 후에 실행
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadUserData();
+    _loadUserData();
     });
   }
 
@@ -56,8 +55,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       return;
     }
     
-    try {
-      // 사용자 정보 로드
+      try {
+        // 사용자 정보 로드
       try {
         final userDoc = await FirebaseFirestore.instance.collection('users').doc(uid).get();
         final userData = userDoc.data();
@@ -78,9 +77,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             userEmail = FirebaseAuth.instance.currentUser?.email ?? 'user@example.com';
           });
         }
-      }
+        }
 
-      // 아이 정보 로드
+        // 아이 정보 로드
       try {
         final childDoc = await FirebaseFirestore.instance.collection('children').doc(uid).get();
         final childData = childDoc.data();
@@ -149,25 +148,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     try {
-      // 나이 계산
-      String childAge = '';
-      if (childBirthDate != null) {
+    // 나이 계산
+    String childAge = '';
+    if (childBirthDate != null) {
         try {
-          final now = DateTime.now();
-          int ageMonth = 0;
-          if (childBirthDate!.isBefore(now)) {
-            ageMonth = ((now.year - childBirthDate!.year) * 12) + 
-                       (now.month - childBirthDate!.month);
-            if (now.day < childBirthDate!.day) {
-              ageMonth--;
-            }
-          }
-          childAge = '$ageMonth개월';
+      final now = DateTime.now();
+      int ageMonth = 0;
+      if (childBirthDate!.isBefore(now)) {
+        ageMonth = ((now.year - childBirthDate!.year) * 12) + 
+                   (now.month - childBirthDate!.month);
+        if (now.day < childBirthDate!.day) {
+          ageMonth--;
+        }
+      }
+      childAge = '$ageMonth개월';
         } catch (e) {
           print('⚠️ [SettingsScreen] 나이 계산 오류: $e');
           childAge = '';
         }
-      }
+    }
 
     return Scaffold(
       backgroundColor: Palette.background,
@@ -1091,14 +1090,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+            Text(
                   '현재 적용팩 (${packageNames.length}개):',
-                  style: TextStyle(
-                    fontFamily: AppFonts.primaryFont,
-                    fontSize: 14,
+              style: TextStyle(
+                fontFamily: AppFonts.primaryFont,
+                fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: Palette.black,
-                  ),
+                color: Palette.black,
+              ),
                 ),
                 const SizedBox(height: 8),
                 Wrap(
@@ -1187,66 +1186,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final points = pointsProvider.points;
         final isLoading = pointsProvider.isLoading;
 
-        return Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '포인트 / 프리미엄',
-                    style: TextStyle(
-                      fontFamily: AppFonts.primaryFont,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: Palette.black,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    isLoading ? '로딩 중...' : '보유 포인트: ${points}P',
-                    style: TextStyle(
-                      fontFamily: AppFonts.primaryFont,
-                      fontSize: 14,
-                      color: Palette.black,
-                    ),
-                  ),
-                ],
-              ),
-              OutlinedButton(
-                onPressed: () {
-                  // 포인트 히스토리 화면으로 이동
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const PointsHistoryScreen(),
-                    ),
-                  );
-                },
-                style: OutlinedButton.styleFrom(
-                  side: BorderSide(color: Colors.grey[300]!),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
+              Text(
+                '포인트 / 프리미엄',
+                style: TextStyle(
+                  fontFamily: AppFonts.primaryFont,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Palette.black,
                 ),
-                child: Text(
-                  '포인트 히스토리',
-                  style: TextStyle(
-                    fontFamily: AppFonts.primaryFont,
-                    fontSize: 12,
-                    color: Palette.greyText,
-                  ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                isLoading ? '로딩 중...' : '보유 포인트: ${points}P',
+                style: TextStyle(
+                  fontFamily: AppFonts.primaryFont,
+                  fontSize: 14,
+                  color: Palette.black,
                 ),
               ),
             ],
           ),
+        ],
+      ),
         );
       },
     );
