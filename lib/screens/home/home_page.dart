@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../theme/palette.dart';
 import '../../theme/fonts.dart';
 import '../../utils/page_transitions.dart';
@@ -30,12 +31,15 @@ class _HomePageState extends State<HomePage> {
   double _progress = 0.0; // 동적 진행률
   final EventRepo _eventRepo = EventRepo();
   final DiaryRepo _diaryRepo = DiaryRepo();
+  final FirebaseFirestore _db = FirebaseFirestore.instance;
   List<CalendarEvent> _todayEvents = [];
   bool _isLoadingEvents = true;
   bool _isLoadingRoutine = true;
   bool _isLoadingDiary = true;
   String _currentRoutineTip = ''; // 현재 시간대 루틴 설명
   Map<String, dynamic>? _todayDiary; // 오늘의 일기
+  String _childName = '사랑둥이'; // 아이 이름
+  int _daysTogether = 0; // 함께한 일수
 
   @override
   void initState() {
@@ -43,6 +47,7 @@ class _HomePageState extends State<HomePage> {
     _loadTodayEvents();
     _loadTodayRoutine();
     _loadTodayDiary();
+    _loadChildInfo();
   }
 
   Future<void> _loadTodayRoutine() async {
@@ -156,6 +161,36 @@ class _HomePageState extends State<HomePage> {
       setState(() {
         _isLoadingRoutine = false;
       });
+    }
+  }
+
+  Future<void> _loadChildInfo() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
+    try {
+      final childDoc = await _db.collection('children').doc(user.uid).get();
+      if (childDoc.exists) {
+        final childData = childDoc.data();
+        final birthDateTimestamp = childData?['birthDate'] as Timestamp?;
+        final childName = childData?['name'] as String?;
+        
+        if (birthDateTimestamp != null) {
+          final birthDate = birthDateTimestamp.toDate();
+          final now = DateTime.now();
+          final difference = now.difference(birthDate);
+          final daysTogether = difference.inDays;
+          
+          setState(() {
+            _daysTogether = daysTogether;
+            if (childName != null && childName.isNotEmpty) {
+              _childName = childName;
+            }
+          });
+        }
+      }
+    } catch (e) {
+      print('❌ [HomePage] 아이 정보 로드 실패: $e');
     }
   }
 
@@ -353,9 +388,9 @@ class _HomePageState extends State<HomePage> {
               color: Palette.black,
             ),
             children: [
-              const TextSpan(text: '사랑둥이와 함께한지 '),
+              TextSpan(text: '$_childName와 함께한지 '),
               TextSpan(
-                text: '+378일',
+                text: '+$_daysTogether일',
                 style: const TextStyle(
                   color: Palette.mainRed,
                 ),
