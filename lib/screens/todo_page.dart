@@ -359,9 +359,10 @@ class _TodoPageState extends State<TodoPage> {
   Future<void> _showOrGenerateExplanation(Map<String, dynamic> todo) async {
     final title = todo['title'] as String? ?? '';
     final details = todo['details'] as Map<String, dynamic>?;
+    final isRoutine = todo['isRoutine'] as bool? ?? false;
     
     // 설명이 있으면 바로 보기
-    if (details != null) {
+    if (details != null && details.isNotEmpty) {
       Navigator.push(
         context,
         MaterialPageRoute(
@@ -375,16 +376,52 @@ class _TodoPageState extends State<TodoPage> {
     }
     
     // 설명이 없으면 생성
-    setState(() => _isLoading = true);
+    if (mounted) {
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => const Center(
+          child: Card(
+            child: Padding(
+              padding: EdgeInsets.all(24.0),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircularProgressIndicator(),
+                  SizedBox(height: 16),
+                  Text(
+                    'AI가 설명을 생성하고 있어요...',
+                    style: TextStyle(fontFamily: AppFonts.primaryFont),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     
     try {
       final newDetails = await _todoAiRepo.explainTaskDetailed(task: title);
       
       // 설명 업데이트
       final todoProvider = context.read<TodoProvider>();
-      todoProvider.updateTodoDetailsByTitle(title, newDetails);
+      
+      if (isRoutine) {
+        // 루틴 아이템인 경우 routineItems에서 찾아서 업데이트
+        final routineIndex = todoProvider.routineItems.indexWhere(
+          (item) => item['title'] == title,
+        );
+        if (routineIndex >= 0) {
+          todoProvider.updateRoutineItemDetails(routineIndex, newDetails);
+        }
+      } else {
+        // 일반 투두인 경우
+        todoProvider.updateTodoDetailsByTitle(title, newDetails);
+      }
       
       if (mounted) {
+        Navigator.pop(context); // 로딩 다이얼로그 닫기
         Navigator.push(
           context,
           MaterialPageRoute(
@@ -397,16 +434,13 @@ class _TodoPageState extends State<TodoPage> {
       }
     } catch (e) {
       if (mounted) {
+        Navigator.pop(context); // 로딩 다이얼로그 닫기
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('설명 생성 실패: ${e.toString()}'),
             backgroundColor: Colors.red,
           ),
         );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
       }
     }
   }
@@ -626,7 +660,6 @@ class _TodoPageState extends State<TodoPage> {
     final isPackageActivity = item['isPackageActivity'] as bool? ?? false;
     final activityDetails = item['activityDetails'] as Map<String, dynamic>?;
     final details = item['details'] as Map<String, dynamic>?;
-    final isRoutine = item['isRoutine'] as bool? ?? false;
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -702,25 +735,24 @@ class _TodoPageState extends State<TodoPage> {
                         ),
                       ),
                     ),
-                    // 팩으로 추가된 활동만 물음표 아이콘 표시
+                    // 모든 일정에 AI 설명 생성/보기 버튼 표시
+                    IconButton(
+                      icon: Icon(
+                        details != null ? Icons.info_outline : Icons.auto_awesome_outlined,
+                        size: 20,
+                        color: details != null ? Palette.mainRed : Palette.greyText,
+                      ),
+                      onPressed: () => _showOrGenerateExplanation(item),
+                      tooltip: details != null ? '설명 보기' : 'AI 설명 생성',
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                    ),
+                    // 팩으로 추가된 활동만 물음표 아이콘 표시 (기존 기능 유지)
                     if (isPackageActivity && activityDetails != null)
                       IconButton(
                         icon: const Icon(Icons.help_outline, size: 20, color: Palette.mainRed),
                         onPressed: () => _showActivityDetail(context, item),
                         tooltip: '상세 보기',
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(),
-                      ),
-                    // 일반 투두에 설명 보기/생성 버튼
-                    if (!isRoutine && !isPackageActivity)
-                      IconButton(
-                        icon: Icon(
-                          details != null ? Icons.info_outline : Icons.auto_awesome_outlined,
-                          size: 20,
-                          color: details != null ? Palette.mainRed : Palette.greyText,
-                        ),
-                        onPressed: () => _showOrGenerateExplanation(item),
-                        tooltip: details != null ? '설명 보기' : 'AI 설명 생성',
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),
                       ),

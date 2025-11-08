@@ -64,10 +64,33 @@ class TodoProvider with ChangeNotifier {
       
       if (data != null && data['items'] != null) {
         _routineItems = RoutineRepo.convertToTodoItems(data['items'] as List<dynamic>);
-        _selectedPackages = (data['selectedPackages'] as List<dynamic>?)
+        
+        // selectedPackages 또는 appliedPackages 필드에서 패키지 정보 읽기
+        var packages = data['selectedPackages'] ?? data['appliedPackages'];
+        
+        // routine_recommendations에 패키지 정보가 없으면 children 문서에서 직접 읽기
+        if (packages == null || (packages is List && packages.isEmpty)) {
+          print('⚠️ [TodoProvider] routine_recommendations에 패키지 정보 없음, children 문서에서 읽기 시도');
+          try {
+            final childDoc = await _routineRepo.getChildDocument(childId);
+            if (childDoc != null) {
+              packages = childDoc['selectedPackages'];
+              print('✅ [TodoProvider] children 문서에서 패키지 읽기 성공: $packages');
+            }
+          } catch (e) {
+            print('❌ [TodoProvider] children 문서 읽기 실패: $e');
+          }
+        }
+        
+        _selectedPackages = (packages as List<dynamic>?)
             ?.map((e) => e.toString())
+            .where((e) => e.isNotEmpty)
             .toList() ?? [];
-        print('✅ [TodoProvider] 루틴 추천 로드 완료: ${_routineItems.length}개, 패키지: ${_selectedPackages.join(", ")}');
+        
+        print('✅ [TodoProvider] 루틴 추천 로드 완료: ${_routineItems.length}개');
+        print('📦 [TodoProvider] 패키지 정보: ${_selectedPackages.join(", ")}');
+        print('📦 [TodoProvider] 패키지 개수: ${_selectedPackages.length}개');
+        
         notifyListeners();
       } else {
         _routineItems = [];
@@ -86,6 +109,14 @@ class TodoProvider with ChangeNotifier {
   void toggleRoutineItemDone(int index) {
     if (index >= 0 && index < _routineItems.length) {
       _routineItems[index]['done'] = !(_routineItems[index]['done'] as bool? ?? false);
+      notifyListeners();
+    }
+  }
+
+  /// 루틴 아이템의 설명 업데이트
+  void updateRoutineItemDetails(int index, Map<String, dynamic> details) {
+    if (index >= 0 && index < _routineItems.length) {
+      _routineItems[index]['details'] = details;
       notifyListeners();
     }
   }

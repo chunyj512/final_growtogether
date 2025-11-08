@@ -31,11 +31,28 @@ class RoutineRepo {
 
       final data = doc.data();
       print('✅ [RoutineRepo] 루틴 추천 데이터 로드: $recId, items=${data?['items']?.length ?? 0}개');
+      print('📦 [RoutineRepo] selectedPackages: ${data?['selectedPackages']}');
+      print('📦 [RoutineRepo] appliedPackages: ${data?['appliedPackages']}');
+      print('📦 [RoutineRepo] 전체 데이터 키: ${data?.keys.toList()}');
       
       return data;
     } catch (e) {
       print('❌ [RoutineRepo] 에러: $e');
       rethrow;
+    }
+  }
+
+  /// children 문서에서 직접 읽기 (fallback용)
+  Future<Map<String, dynamic>?> getChildDocument(String childId) async {
+    try {
+      final doc = await _db.collection('children').doc(childId).get();
+      if (doc.exists) {
+        return doc.data();
+      }
+      return null;
+    } catch (e) {
+      print('❌ [RoutineRepo] children 문서 읽기 실패: $e');
+      return null;
     }
   }
 
