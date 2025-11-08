@@ -2,11 +2,12 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import '../theme/palette.dart';
 import '../theme/fonts.dart';
 import '../providers/todo_provider.dart';
+import '../repos/routine_repo.dart';
 import '../screens/todo/activity_detail_modal.dart';
 
 /// 하나의 투두를 시간/제목과 함께 표시하고,
@@ -33,33 +34,51 @@ class TodoTile extends StatelessWidget {
 
   Future<void> _toggleDone(BuildContext context, bool done) async {
     final provider = context.read<TodoProvider>();
-    final String? id = todo['id']?.toString();
-
-    if (id == null || id.isEmpty) {
-      // Firestore 문서 id가 없으면 서버 반영 불가 → 전체 새로고침만 시도
-      await provider.refreshForUser(ownerUid);
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('동기화 후 다시 시도해 주세요.')),
+          const SnackBar(content: Text('로그인이 필요합니다.')),
+        );
+      }
+      return;
+    }
+
+    final title = (todo['title'] ?? '').toString();
+    final time = (todo['time'] ?? '').toString();
+    
+    // routineItems에서 해당 아이템의 인덱스 찾기
+    final itemIndex = provider.routineItems.indexWhere(
+      (item) => item['title'] == title && item['time'] == time,
+    );
+    
+    if (itemIndex < 0) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('일정을 찾을 수 없습니다.')),
         );
       }
       return;
     }
 
     try {
-      // Firestore 업데이트
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(ownerUid)
-          .collection('todos')
-          .doc(id)
-          .update({
-        'done': done,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
+      final now = DateTime.now();
+      final dateStr = DateFormat('yyyy-MM-dd').format(now);
+      final routineRepo = RoutineRepo();
+      
+      // routine_recommendations에서 완료 상태 업데이트
+      await routineRepo.updateRoutineItemCompletion(
+        childId: user.uid,
+        date: dateStr,
+        itemIndex: itemIndex,
+        completed: done,
+      );
 
-      // 서버 권위로 재로딩
-      await provider.refreshForUser(ownerUid);
+      // TodoProvider 새로고침
+      await provider.loadRoutineRecommendation(
+        childId: user.uid,
+        date: dateStr,
+      );
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -71,7 +90,15 @@ class TodoTile extends StatelessWidget {
 
   Future<void> _deleteTodo(BuildContext context) async {
     final provider = context.read<TodoProvider>();
-    final String? id = todo['id']?.toString();
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('로그인이 필요합니다.')),
+        );
+      }
+      return;
+    }
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -94,26 +121,40 @@ class TodoTile extends StatelessWidget {
 
     if (confirmed != true) return;
 
-    if (id == null || id.isEmpty) {
-      // 문서 id가 없으면 서버 삭제 불가 → 전체 새로고침만 시도
-      await provider.refreshForUser(ownerUid);
+    final title = (todo['title'] ?? '').toString();
+    final time = (todo['time'] ?? '').toString();
+    
+    // routineItems에서 해당 아이템의 인덱스 찾기
+    final itemIndex = provider.routineItems.indexWhere(
+      (item) => item['title'] == title && item['time'] == time,
+    );
+    
+    if (itemIndex < 0) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('동기화 후 다시 시도해 주세요.')),
+          const SnackBar(content: Text('일정을 찾을 수 없습니다.')),
         );
       }
       return;
     }
 
     try {
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(ownerUid)
-          .collection('todos')
-          .doc(id)
-          .delete();
+      final now = DateTime.now();
+      final dateStr = DateFormat('yyyy-MM-dd').format(now);
+      final routineRepo = RoutineRepo();
+      
+      // routine_recommendations에서 삭제
+      await routineRepo.removeRoutineItem(
+        childId: user.uid,
+        date: dateStr,
+        itemIndex: itemIndex,
+      );
 
-      await provider.refreshForUser(ownerUid);
+      // TodoProvider 새로고침
+      await provider.loadRoutineRecommendation(
+        childId: user.uid,
+        date: dateStr,
+      );
 
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

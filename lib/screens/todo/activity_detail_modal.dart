@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:intl/intl.dart';
 import '../../theme/palette.dart';
 import '../../theme/fonts.dart';
 import '../../providers/todo_provider.dart';
@@ -49,29 +51,67 @@ class _ActivityDetailModalState extends State<ActivityDetailModal> {
   }
 
   Future<void> _updateTodo() async {
-    final String? id = widget.todo['id']?.toString();
-    if (id == null || id.isEmpty) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('동기화 후 다시 시도해 주세요.')),
+          const SnackBar(content: Text('로그인이 필요합니다.')),
+        );
+      }
+      return;
+    }
+
+    // routine_recommendations에서 아이템 찾기
+    final todoProvider = context.read<TodoProvider>();
+    final title = widget.todo['title'] as String? ?? '';
+    final time = widget.todo['time'] as String? ?? '';
+    
+    // routineItems에서 해당 아이템의 인덱스 찾기
+    final itemIndex = todoProvider.routineItems.indexWhere(
+      (item) => item['title'] == title && item['time'] == time,
+    );
+    
+    if (itemIndex < 0) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('일정을 찾을 수 없습니다.')),
         );
       }
       return;
     }
 
     try {
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(widget.ownerUid)
-          .collection('todos')
-          .doc(id)
-          .update({
-        'title': _titleController.text,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
+      final now = DateTime.now();
+      final dateStr = DateFormat('yyyy-MM-dd').format(now);
+      
+      // routine_recommendations의 items 배열에서 해당 아이템 업데이트
+      final recId = '${dateStr}_${user.uid}';
+      final docRef = FirebaseFirestore.instance
+          .collection('routine_recommendations')
+          .doc(recId);
+      final doc = await docRef.get();
+      
+      if (!doc.exists) {
+        throw Exception('루틴 추천 데이터를 찾을 수 없습니다.');
+      }
+      
+      final data = doc.data()!;
+      final items = List<Map<String, dynamic>>.from(data['items'] as List);
+      
+      if (itemIndex >= 0 && itemIndex < items.length) {
+        items[itemIndex]['activity'] = _titleController.text;
+        
+        await docRef.update({
+          'items': items,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      }
 
-      final provider = context.read<TodoProvider>();
-      await provider.refreshForUser(widget.ownerUid);
+      // TodoProvider 새로고침
+      await todoProvider.loadRoutineRecommendation(
+        childId: user.uid,
+        date: dateStr,
+      );
 
       if (mounted) {
         setState(() {
