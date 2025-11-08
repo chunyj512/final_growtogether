@@ -1,14 +1,13 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 
-/// 웹/네이티브 공통: Functions 프록시(/api/openai/chat)만 사용
+/// Firebase Functions 직접 호출 방식으로 OpenAI API 사용
 class GptService {
-  static const String _base =
-  String.fromEnvironment('API_BASE', defaultValue: '/api');
+  // Firebase Functions 직접 호출용 (Cloud Functions v2)
+  static const String _functionsBase =
+      'https://asia-northeast3-growtogether-32133.cloudfunctions.net';
 
   Future<String> getAnswerFromMessages(List<Map<String, String>> messages) async {
-    // 웹에서는 절대 .env 키를 사용하지 않음. (키 노출 방지)
-    // 필요한 경우 네이티브 전용 경로에서만 dotenv/SDK를 쓴다.
     final payload = {
       'model': 'gpt-4o-mini',
       'messages': messages,
@@ -16,7 +15,7 @@ class GptService {
 
     try {
       final resp = await http.post(
-        Uri.parse('$_base/openai/chat'),
+        Uri.parse('$_functionsBase/openaiChat'),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode(payload),
       );
@@ -39,12 +38,16 @@ class GptService {
       // 에러 응답 파싱 시도
       try {
         final errorJson = jsonDecode(resp.body) as Map<String, dynamic>;
-        return '오류: ${errorJson['error'] ?? resp.statusCode}';
+        throw Exception('서버 오류 ${resp.statusCode}: ${errorJson['error'] ?? resp.body}');
       } catch (_) {
-        return '프록시 오류: ${resp.statusCode}\n${resp.body}';
+        throw Exception('서버 오류 ${resp.statusCode}: ${resp.body}');
       }
     } catch (e) {
-      return '네트워크 오류: $e';
+      // 네트워크 오류나 기타 예외 처리
+      if (e.toString().contains('서버 오류')) {
+        rethrow;
+      }
+      throw Exception('네트워크 오류: $e');
     }
   }
 }
